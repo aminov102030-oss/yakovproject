@@ -25,6 +25,7 @@ public sealed class SocketServer : IDisposable
     private volatile bool _isRunning;
     private int _nextClientId;
     private long _totalMessagesProcessed;
+    private int _disposed;
 
     public bool IsRunning => _isRunning;
     public int Port => _port;
@@ -127,16 +128,7 @@ public sealed class SocketServer : IDisposable
     {
         lock (_clientsLock)
         {
-            return _clients.Select(c => new
-            {
-                clientId = c.ClientId,
-                remoteEndpoint = c.RemoteEndpoint,
-                isAuthenticated = c.IsAuthenticated,
-                email = c.AuthenticatedEmail ?? "-",
-                fullname = c.AuthenticatedFullname ?? "-",
-                role = c.AuthenticatedRole ?? "Guest",
-                connectedAt = c.ConnectedAt
-            }).ToArray();
+            return _clients.Select(c => c.GetSummary()).ToArray();
         }
     }
 
@@ -166,7 +158,10 @@ public sealed class SocketServer : IDisposable
 
     public void Dispose()
     {
-        Stop();
-        _serverRsa.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            Stop();
+            _serverRsa.Dispose();
+        }
     }
 }

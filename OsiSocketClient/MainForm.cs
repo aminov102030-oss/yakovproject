@@ -28,7 +28,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = "OSI Simulator - לקוח סוקטים TCP מוצפן (RSA + AES-GCM)";
-        Width = 760;
+        Width = 800;
         Height = 560;
         RightToLeft = RightToLeft.Yes;
         RightToLeftLayout = true;
@@ -37,7 +37,7 @@ public sealed class MainForm : Form
 
         var topPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 150, Padding = new Padding(12), FlowDirection = FlowDirection.TopDown, WrapContents = false };
 
-        var rowConn = new FlowLayoutPanel { Width = 710, Height = 40 };
+        var rowConn = new FlowLayoutPanel { Width = 760, Height = 40, WrapContents = false };
         rowConn.Controls.AddRange(new Control[]
         {
             new Label { Text = "שרת:", AutoSize = true, Margin = new Padding(4, 8, 4, 0) },
@@ -49,7 +49,7 @@ public sealed class MainForm : Form
             _lblStatus
         });
 
-        var rowAuth = new FlowLayoutPanel { Width = 710, Height = 40 };
+        var rowAuth = new FlowLayoutPanel { Width = 760, Height = 40, WrapContents = false };
         rowAuth.Controls.AddRange(new Control[]
         {
             new Label { Text = "הזדהות:", AutoSize = true, Margin = new Padding(4, 8, 4, 0) },
@@ -58,7 +58,7 @@ public sealed class MainForm : Form
             _btnLogin
         });
 
-        var rowPacket = new FlowLayoutPanel { Width = 710, Height = 40 };
+        var rowPacket = new FlowLayoutPanel { Width = 760, Height = 40, WrapContents = false };
         rowPacket.Controls.AddRange(new Control[]
         {
             new Label { Text = "מידע:", AutoSize = true, Margin = new Padding(4, 8, 4, 0) },
@@ -74,8 +74,35 @@ public sealed class MainForm : Form
 
         _btnConnect.Click += (_, _) =>
         {
-            if (int.TryParse(_txtPort.Text, out int port))
-                _client.Connect(_txtHost.Text.Trim(), port);
+            if (!int.TryParse(_txtPort.Text.Trim(), out int port) || port < 1 || port > 65535)
+            {
+                MessageBox.Show("נא להזין מספר פורט תקין (1-65535).", "שגיאה", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string host = _txtHost.Text.Trim();
+            _btnConnect.Enabled = false;
+            _lblStatus.Text = "● מתחבר...";
+            _lblStatus.ForeColor = Color.DarkOrange;
+
+            var connectThread = new System.Threading.Thread(() =>
+            {
+                bool ok = _client.Connect(host, port);
+                if (!ok)
+                {
+                    RunOnUi(() =>
+                    {
+                        _btnConnect.Enabled = true;
+                        _lblStatus.Text = "● מנותק";
+                        _lblStatus.ForeColor = Color.Crimson;
+                    });
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "UiConnectWorker"
+            };
+            connectThread.Start();
         };
         _btnDisconnect.Click += (_, _) => _client.Disconnect();
         _btnLogin.Click += (_, _) => _client.SendLogin(_txtEmail.Text, _txtPassword.Text);
@@ -83,32 +110,31 @@ public sealed class MainForm : Form
         _btnStartSim.Click += (_, _) => _client.SendStartSim(_txtData.Text);
         _btnSendPacket.Click += (_, _) => _client.SendPacket(_txtData.Text);
 
-        _client.OnLog += line =>
+        _client.OnLog += line => RunOnUi(() =>
         {
-            if (IsDisposed) return;
-            BeginInvoke(() =>
-            {
-                _logList.Items.Add(line);
-                _logList.TopIndex = Math.Max(0, _logList.Items.Count - 1);
-            });
-        };
+            _logList.Items.Add(line);
+            _logList.TopIndex = Math.Max(0, _logList.Items.Count - 1);
+        });
 
-        _client.OnConnectionChanged += connected =>
+        _client.OnConnectionChanged += connected => RunOnUi(() =>
         {
-            if (IsDisposed) return;
-            BeginInvoke(() =>
-            {
-                _btnConnect.Enabled = !connected;
-                _btnDisconnect.Enabled = connected;
-                _btnLogin.Enabled = connected;
-                _btnPing.Enabled = connected;
-                _btnStartSim.Enabled = connected;
-                _btnSendPacket.Enabled = connected;
-                _lblStatus.Text = connected ? "● מחובר מוצפן (RSA + AES-GCM)" : "● מנותק";
-                _lblStatus.ForeColor = connected ? Color.ForestGreen : Color.Crimson;
-            });
-        };
+            _btnConnect.Enabled = !connected;
+            _btnDisconnect.Enabled = connected;
+            _btnLogin.Enabled = connected;
+            _btnPing.Enabled = connected;
+            _btnStartSim.Enabled = connected;
+            _btnSendPacket.Enabled = connected;
+            _lblStatus.Text = connected ? "● מחובר מוצפן (RSA + AES-GCM)" : "● מנותק";
+            _lblStatus.ForeColor = connected ? Color.ForestGreen : Color.Crimson;
+        });
 
         FormClosing += (_, _) => _client.Dispose();
+    }
+
+    private void RunOnUi(Action action)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        try { BeginInvoke(action); }
+        catch { }
     }
 }

@@ -22,6 +22,12 @@ public sealed class SocketClientService : IDisposable
 
     public bool Connect(string host, int port)
     {
+        if (string.IsNullOrWhiteSpace(host) || port < 1 || port > 65535)
+        {
+            Log("כתובת שרת או פורט אינם תקינים (טווח פורט תקין: 1-65535).");
+            return false;
+        }
+
         Disconnect();
 
         try
@@ -86,6 +92,10 @@ public sealed class SocketClientService : IDisposable
         {
             bool wasConnected = _connected;
             _connected = false;
+            try { _channel?.Dispose(); } catch { }
+            try { _socket?.Dispose(); } catch { }
+            _channel = null;
+            _socket = null;
             OnConnectionChanged?.Invoke(false);
             if (wasConnected)
                 Log("נותק מהשרת.");

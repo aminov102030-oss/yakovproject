@@ -22,14 +22,37 @@ public sealed class ClientHandler : IDisposable
     private EncryptedChannel? _channel;
     private Thread? _thread;
     private volatile bool _running;
+    private readonly object _authLock = new();
 
     public int ClientId => _clientId;
     public string RemoteEndpoint { get; }
-    public bool IsAuthenticated { get; private set; }
-    public string? AuthenticatedEmail { get; private set; }
-    public string? AuthenticatedFullname { get; private set; }
-    public string? AuthenticatedRole { get; private set; }
+    public bool IsAuthenticated { get { lock (_authLock) return _isAuthenticated; } }
+    public string? AuthenticatedEmail { get { lock (_authLock) return _authenticatedEmail; } }
+    public string? AuthenticatedFullname { get { lock (_authLock) return _authenticatedFullname; } }
+    public string? AuthenticatedRole { get { lock (_authLock) return _authenticatedRole; } }
     public DateTimeOffset ConnectedAt { get; } = DateTimeOffset.UtcNow;
+
+    private bool _isAuthenticated;
+    private string? _authenticatedEmail;
+    private string? _authenticatedFullname;
+    private string? _authenticatedRole;
+
+    public object GetSummary()
+    {
+        lock (_authLock)
+        {
+            return new
+            {
+                clientId = _clientId,
+                remoteEndpoint = RemoteEndpoint,
+                isAuthenticated = _isAuthenticated,
+                email = _authenticatedEmail ?? "-",
+                fullname = _authenticatedFullname ?? "-",
+                role = _authenticatedRole ?? "Guest",
+                connectedAt = ConnectedAt
+            };
+        }
+    }
 
     public ClientHandler(
         int clientId,
@@ -256,21 +279,7 @@ public sealed class ClientHandler : IDisposable
 
             if (!_auth.VerifyPassword(password, hash))
             {
-                int next = failedAttempts + 1;
-                var failCmd = connection.CreateCommand();
-                if (next >= 5)
-                {
-                    failCmd.CommandText = "UPDATE Users SET FailedAttempts = 0, LockedUntil = @locked WHERE Id = @id;";
-                    failCmd.Parameters.AddWithValue("@locked", DateTimeOffset.UtcNow.AddMinutes(15));
-                }
-                else
-                {
-                    failCmd.CommandText = "UPDATE Users SET FailedAttempts = @attempts WHERE Id = @id;";
-                    failCmd.Parameters.AddWithValue("@attempts", next);
-                }
-                failCmd.Parameters.AddWithValue("@id", userId);
-                failCmd.ExecuteNonQuery();
-
+                _auth.RecordFailedAttempt(connection, userId, failedAttempts, invalidateCode: false);
                 SendSafe(SocketMessage.CreateError("AUTH_FAILED", "אימייל או סיסמה שגויים."));
                 return;
             }
@@ -286,10 +295,13 @@ public sealed class ClientHandler : IDisposable
             resetCmd.Parameters.AddWithValue("@id", userId);
             resetCmd.ExecuteNonQuery();
 
-            IsAuthenticated = true;
-            AuthenticatedEmail = email;
-            AuthenticatedFullname = fullname;
-            AuthenticatedRole = role;
+            lock (_authLock)
+            {
+                _authenticatedEmail = email;
+                _authenticatedFullname = fullname;
+                _authenticatedRole = role;
+                _isAuthenticated = true;
+            }
 
             SendSafe(SocketMessage.Create(SocketMessageTypes.Ok, new Dictionary<string, string>
             {

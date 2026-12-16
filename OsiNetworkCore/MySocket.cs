@@ -76,24 +76,28 @@ public class MySocket : IDisposable
     {
         try
         {
-            if (_socket == null) return false;
+            if (_socket == null || port < 1 || port > 65535) return false;
 
             IPAddress ip = ResolveHost(host);
             var endPoint = new IPEndPoint(ip, port);
 
             var asyncResult = _socket.BeginConnect(endPoint, null, null);
-            bool success = asyncResult.AsyncWaitHandle.WaitOne(timeoutMs, true);
+            bool success;
+            using (var waitHandle = asyncResult.AsyncWaitHandle)
+            {
+                success = waitHandle.WaitOne(timeoutMs, true);
+            }
 
             if (!success)
             {
-                _socket.Close();
+                Close();
                 Console.WriteLine($"[MySocket שגיאה] תם הזמן הקצוב לחיבור אל {host}:{port}");
                 return false;
             }
 
             _socket.EndConnect(asyncResult);
             Console.WriteLine($"[MySocket] החיבור אל {host}:{port} בוצע בהצלחה.");
-            return true;
+            return _socket.Connected;
         }
         catch (Exception ex)
         {
@@ -181,7 +185,7 @@ public class MySocket : IDisposable
     {
         try
         {
-            if (_socket == null || !_socket.Connected || payload.Length == 0 || payload.Length > MaxMessageBytes)
+            if (_socket == null || !_socket.Connected || payload == null || payload.Length == 0 || payload.Length > MaxMessageBytes)
                 return false;
 
             byte[] lengthBytes = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(payload.Length));
@@ -276,17 +280,21 @@ public class MySocket : IDisposable
 
     public void Close()
     {
+        var sock = Interlocked.Exchange(ref _socket, null);
+        if (sock == null) return;
+
         try
         {
-            if (_socket != null)
+            if (sock.Connected)
             {
-                if (_socket.Connected)
-                {
-                    _socket.Shutdown(SocketShutdown.Both);
-                }
-                _socket.Close();
-                _socket = null;
+                sock.Shutdown(SocketShutdown.Both);
             }
+        }
+        catch { }
+
+        try
+        {
+            sock.Close();
         }
         catch { }
     }

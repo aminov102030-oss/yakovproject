@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using BCrypt.Net;
+using Npgsql;
 
 namespace MyLoginProject.Services;
 
@@ -97,6 +98,46 @@ public class AuthService
     public bool IsStrongPassword(string? password)
     {
         return !string.IsNullOrEmpty(password) && password.Length >= 8 && password.Length <= 128;
+    }
+
+    public const int MaxFailedAttempts = 5;
+    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// תיעוד ניסיון כושל ונעילת החשבון ל-15 דקות לאחר 5 כישלונות (משותף ל-Web ול-Socket).
+    /// </summary>
+    public async Task RecordFailedAttemptAsync(NpgsqlConnection connection, int userId, int currentAttempts, bool invalidateCode)
+    {
+        using var cmd = BuildRecordFailureCommand(connection, userId, currentAttempts, invalidateCode);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public void RecordFailedAttempt(NpgsqlConnection connection, int userId, int currentAttempts, bool invalidateCode)
+    {
+        using var cmd = BuildRecordFailureCommand(connection, userId, currentAttempts, invalidateCode);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static NpgsqlCommand BuildRecordFailureCommand(NpgsqlConnection connection, int userId, int currentAttempts, bool invalidateCode)
+    {
+        int nextAttempts = currentAttempts + 1;
+        bool shouldLock = nextAttempts >= MaxFailedAttempts;
+
+        var cmd = connection.CreateCommand();
+        if (shouldLock)
+        {
+            cmd.CommandText = invalidateCode
+                ? @"UPDATE Users SET FailedAttempts = 0, LockedUntil = @lockedUntil, VerificationCode = NULL, CodeExpiresAt = NULL WHERE Id = @id;"
+                : @"UPDATE Users SET FailedAttempts = 0, LockedUntil = @lockedUntil WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("@lockedUntil", DateTimeOffset.UtcNow.Add(LockoutDuration));
+        }
+        else
+        {
+            cmd.CommandText = "UPDATE Users SET FailedAttempts = @attempts WHERE Id = @id;";
+            cmd.Parameters.AddWithValue("@attempts", nextAttempts);
+        }
+        cmd.Parameters.AddWithValue("@id", userId);
+        return cmd;
     }
 
     public async Task<bool> SendEmailAsync(string toEmail, string code, string subjectTitle, string purposeTitle)

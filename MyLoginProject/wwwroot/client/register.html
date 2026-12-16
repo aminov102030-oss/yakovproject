@@ -204,7 +204,7 @@
 
                 <div class="checkbox-group">
                     <input type="checkbox" id="termsCheckbox" required />
-                    <label for="termsCheckbox">אני מאשר/ת את <a href="#" target="_blank">תנאי השימוש ומדיניות הפרטיות</a></label>
+                    <label for="termsCheckbox">אני מאשר/ת את <a href="#" onclick="event.preventDefault(); alert('מערכת לימודית של סימולטור OSI – פרטי המשתמש נשמרים מוצפנים לצורך אימות ותרגול.');">תנאי השימוש ומדיניות הפרטיות</a></label>
                 </div>
                 
                 <button type="submit" class="submit-btn" id="registerBtn">צור חשבון חדש</button>
@@ -259,6 +259,10 @@
                 alert("נא למלא את כל שדות החובה.");
                 return;
             }
+            if (password.length < 8) {
+                alert("הסיסמה חייבת להכיל לפחות 8 תווים.");
+                return;
+            }
             if (password !== confirmPassword) {
                 alert("הסיסמאות אינן תואמות.");
                 return;
@@ -274,7 +278,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ fullname, email, password })
                 });
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
 
                 if (data.success) {
                     savedEmail = email;
@@ -313,7 +317,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: savedEmail, code })
                 });
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
 
                 if (data.success) {
                     alert(data.message || "החשבון אומת והופעל בהצלחה!");
@@ -339,7 +343,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: savedEmail })
                 });
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
                 alert(data.message || "קוד אימות חדש נשלח למייל שלך.");
             } catch (error) {
                 alert("שגיאה בשליחת קוד חוזר.");

@@ -507,11 +507,31 @@
         <!-- טאב 2: סטטוס מערכת -->
         <div id="tab-system" class="tab-content">
             <section class="content-card">
-                <h3 style="margin-bottom: 16px;">סטטוס רכיבי השרת</h3>
-                <p style="margin-bottom: 20px; color: #64748b;">בדיקת זמינות מסד הנתונים ושרת התקשורת בזמן אמת</p>
-                <div id="systemStatusInfo" style="font-weight: bold; line-height: 2;">
+                <div class="table-header-row">
+                    <h3>סטטוס רכיבי השרת בזמן אמת</h3>
+                    <button class="btn-refresh" onclick="loadSystemInfo()">↻ רענן סטטוס</button>
+                </div>
+                <p style="margin-bottom: 20px; color: #64748b;">בדיקת זמינות מסד הנתונים ושרת הסוקטים המוצפן</p>
+                <div id="systemStatusInfo" style="font-weight: bold; line-height: 2; margin-bottom: 24px;">
                     טוען סטטוס...
                 </div>
+
+                <h4 style="margin-bottom: 12px; color: #1e293b;">לקוחות TCP סוקט מחוברים כעת</h4>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 70px;">מזהה</th>
+                            <th>כתובת (IP:Port)</th>
+                            <th>אימייל</th>
+                            <th>שם מלא</th>
+                            <th>תפקיד</th>
+                            <th>מאומת</th>
+                        </tr>
+                    </thead>
+                    <tbody id="socketClientsBody">
+                        <tr><td colspan="6" style="text-align: center; color: #64748b; padding: 16px;">טוען...</td></tr>
+                    </tbody>
+                </table>
             </section>
         </div>
     </main>
@@ -564,7 +584,10 @@
             window.location.href = '/admin/login.html';
         }
 
+        let activeTab = 'users';
+
         function switchAdminTab(tabName, element) {
+            activeTab = tabName;
             document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
 
@@ -678,8 +701,12 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ role: newRole })
                 });
-                const result = await response.json();
-                alert(result.message);
+                if (response.status === 401 || response.status === 403) {
+                    window.location.href = '/admin/login.html';
+                    return;
+                }
+                const result = await response.json().catch(() => ({}));
+                alert(result.message || `שגיאה (${response.status})`);
                 loadUsers();
             } catch {
                 alert('שגיאה בעדכון התפקיד');
@@ -694,8 +721,12 @@
                     method: 'DELETE',
                     credentials: 'same-origin'
                 });
-                const result = await response.json();
-                alert(result.message);
+                if (response.status === 401 || response.status === 403) {
+                    window.location.href = '/admin/login.html';
+                    return;
+                }
+                const result = await response.json().catch(() => ({}));
+                alert(result.message || `שגיאה (${response.status})`);
                 loadUsers();
             } catch (error) {
                 alert('שגיאה במחיקת המשתמש');
@@ -704,10 +735,18 @@
 
         async function loadSystemInfo() {
             const container = document.getElementById('systemStatusInfo');
+            const sockBody = document.getElementById('socketClientsBody');
             try {
-                const res = await fetch(`${API_BASE}/api/system/status`, { credentials: 'same-origin' });
-                if (!res.ok) return;
-                const data = await res.json();
+                const [statusRes, clientsRes] = await Promise.all([
+                    fetch(`${API_BASE}/api/system/status`, { credentials: 'same-origin' }),
+                    fetch(`${API_BASE}/api/admin/socket-clients`, { credentials: 'same-origin' })
+                ]);
+                if (statusRes.status === 401 || statusRes.status === 403) {
+                    window.location.href = '/admin/login.html';
+                    return;
+                }
+                if (!statusRes.ok) return;
+                const data = await statusRes.json();
 
                 container.replaceChildren();
                 const rows = [
@@ -728,6 +767,33 @@
                     div.appendChild(b);
                     container.appendChild(div);
                 });
+
+                if (clientsRes.ok && sockBody) {
+                    const sockData = await clientsRes.json();
+                    sockBody.replaceChildren();
+                    const list = sockData.clients || [];
+                    if (list.length === 0) {
+                        setTableMessage(sockBody, 'אין כרגע לקוחות סוקט מחוברים.');
+                    } else {
+                        list.forEach(c => {
+                            const tr = document.createElement('tr');
+                            const vals = [
+                                `#${c.clientId}`,
+                                c.remoteEndpoint || '-',
+                                c.email || '-',
+                                c.fullname || '-',
+                                c.role || 'Guest',
+                                c.isAuthenticated ? '✓ מאומת' : 'ללא הזדהות'
+                            ];
+                            vals.forEach(v => {
+                                const td = document.createElement('td');
+                                td.textContent = v;
+                                tr.appendChild(td);
+                            });
+                            sockBody.appendChild(tr);
+                        });
+                    }
+                }
             } catch (e) {
                 container.textContent = 'שגיאה בטעינת נתוני מערכת.';
             }
@@ -736,6 +802,9 @@
         (async () => {
             if (await verifyAdminSession()) {
                 loadUsers();
+                setInterval(() => {
+                    if (activeTab === 'system') loadSystemInfo();
+                }, 4000);
             }
         })();
     </script>

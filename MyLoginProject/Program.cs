@@ -233,12 +233,17 @@ app.MapGet("/", () => Results.Redirect("/client/login.html"));
 app.MapGet("/login", () => Results.Redirect("/client/login.html"));
 
 // קישורי לקוח (Client Portal)
-app.MapGet("/client", () => Results.Redirect("/client/dashboard.html"));
+app.MapGet("/client", (HttpContext ctx) => Results.Redirect(
+    ctx.User.Identity?.IsAuthenticated == true ? "/client/dashboard.html" : "/client/login.html"));
 app.MapGet("/client/login", () => Results.Redirect("/client/login.html"));
-app.MapGet("/dashboard", () => Results.Redirect("/client/dashboard.html"));
+app.MapGet("/dashboard", (HttpContext ctx) => Results.Redirect(
+    ctx.User.Identity?.IsAuthenticated == true ? "/client/dashboard.html" : "/client/login.html"));
 
 // קישורי מנהל (Admin Portal)
-app.MapGet("/admin", () => Results.Redirect("/admin/dashboard.html"));
+app.MapGet("/admin", (HttpContext ctx) => Results.Redirect(
+    ctx.User.Identity?.IsAuthenticated == true && ctx.User.IsInRole("Admin")
+        ? "/admin/dashboard.html"
+        : "/admin/login.html"));
 app.MapGet("/admin/login", () => Results.Redirect("/admin/login.html"));
 
 // 10. נתיב ה-SignalR Hub (מוגן בדרישת הזדהות)
