@@ -207,7 +207,7 @@
 
             <!-- שלב 2: אימות קוד במייל -->
             <div id="verificationFields" class="hidden" style="width: 100%;">
-                <p style="font-size: 14px; color: #475569; margin-bottom: 15px;">קוד אימות בן 4 ספרות נשלח לכתובת המייל שלך.<br>הזן אותו להשלמת יצירת החשבון:</p>
+                <p style="font-size: 14px; color: #475569; margin-bottom: 15px;">קוד אימות בן 6 ספרות נשלח לכתובת המייל שלך.<br>הזן אותו להשלמת יצירת החשבון:</p>
                 <div class="input-group">
                     <input type="text" id="verificationCode" placeholder="הכנס את קוד האימות שנשלח למייל" required />
                 </div>
@@ -235,7 +235,7 @@
     </div>
 
     <script>
-        const API_BASE = window.location.port === '5025' ? '' : 'http://localhost:5025';
+        const API_BASE = '';
         let savedEmail = "";
 
         async function register() {
@@ -265,6 +265,7 @@
             try {
                 const response = await fetch(`${API_BASE}/api/auth/register`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ fullname, email, password })
                 });
@@ -303,6 +304,7 @@
             try {
                 const response = await fetch(`${API_BASE}/api/auth/verify-registration`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: savedEmail, code })
                 });
@@ -328,6 +330,7 @@
             try {
                 const response = await fetch(`${API_BASE}/api/auth/resend-code`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email: savedEmail })
                 });

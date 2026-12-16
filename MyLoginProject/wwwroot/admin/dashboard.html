@@ -365,6 +365,24 @@
         .badge-admin { background-color: #fee2e2; color: #b91c1c; }
         .badge-user { background-color: #e0e7ff; color: #4338ca; }
 
+        .btn-role {
+            background-color: #e0e7ff;
+            color: #4338ca;
+            border: 1px solid #c7d2fe;
+            padding: 6px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            margin-left: 6px;
+            transition: background 0.2s;
+        }
+
+        .btn-role:hover {
+            background-color: #4338ca;
+            color: white;
+        }
+
         .btn-delete {
             background-color: #fee2e2;
             color: #dc2626;
@@ -425,7 +443,7 @@
                     <p>● הרשאת מנהל מלאה</p>
                 </div>
             </div>
-            <a href="login.html" class="btn-logout" onclick="sessionStorage.clear()">
+            <a href="login.html" class="btn-logout" onclick="event.preventDefault(); logout();">
                 <span>🚪</span>
                 <span>התנתק מהמערכת</span>
             </a>
@@ -471,7 +489,7 @@
                             <th>אימייל</th>
                             <th style="width: 130px;">תפקיד</th>
                             <th style="width: 140px;">סטטוס אימות</th>
-                            <th style="width: 100px;">פעולות</th>
+                            <th style="width: 190px;">פעולות</th>
                         </tr>
                     </thead>
                     <tbody id="usersTableBody">
@@ -494,22 +512,51 @@
     </main>
 
     <script>
-        const API_BASE = (window.location.port === '5025' || window.location.port === '')
-            ? ''
-            : `${window.location.protocol}//${window.location.hostname || 'localhost'}:5025`;
+        const API_BASE = '';
 
-        // אבטחת צד לקוח: בדיקה שאכן מחובר מנהל
-        const role = sessionStorage.getItem('userRole');
-        const savedName = sessionStorage.getItem('userName');
-
-        if (savedName) {
-            document.getElementById('sidebarUserName').textContent = savedName;
-            document.getElementById('avatarInitial').textContent = savedName.trim().charAt(0);
+        function setTableMessage(tbody, message, color = '#64748b', bold = false) {
+            tbody.replaceChildren();
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6;
+            td.style.textAlign = 'center';
+            td.style.padding = '20px';
+            td.style.color = color;
+            if (bold) td.style.fontWeight = 'bold';
+            td.textContent = message;
+            tr.appendChild(td);
+            tbody.appendChild(tr);
         }
 
-        if (!role || role !== 'Admin') {
-            alert('גישה מוגנת: יש להתחבר עם משתמש בעל הרשאת מנהל.');
-            window.location.href = window.location.port === '5025' ? '/admin/login' : 'login.html';
+        async function verifyAdminSession() {
+            try {
+                const res = await fetch(`${API_BASE}/api/client/profile`, { credentials: 'same-origin' });
+                if (!res.ok) {
+                    window.location.href = '/admin/login.html';
+                    return false;
+                }
+                const profile = await res.json();
+                if (profile.role !== 'Admin') {
+                    alert('אין לך הרשאת מנהל.');
+                    window.location.href = '/client/dashboard.html';
+                    return false;
+                }
+                const displayName = profile.fullname || profile.email || 'מנהל מערכת';
+                document.getElementById('sidebarUserName').textContent = displayName;
+                document.getElementById('avatarInitial').textContent = displayName.trim().charAt(0);
+                return true;
+            } catch {
+                window.location.href = '/admin/login.html';
+                return false;
+            }
+        }
+
+        async function logout() {
+            try {
+                await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'same-origin' });
+            } catch { }
+            sessionStorage.clear();
+            window.location.href = '/admin/login.html';
         }
 
         function switchAdminTab(tabName, element) {
@@ -526,7 +573,7 @@
 
         async function loadStats() {
             try {
-                const res = await fetch(`${API_BASE}/api/admin/stats`);
+                const res = await fetch(`${API_BASE}/api/admin/stats`, { credentials: 'same-origin' });
                 if (!res.ok) return;
                 const stats = await res.json();
                 document.getElementById('statTotal').textContent = stats.totalUsers;
@@ -540,43 +587,97 @@
         async function loadUsers() {
             loadStats();
             const tbody = document.getElementById('usersTableBody');
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #64748b; padding: 20px;">טוען משתמשים...</td></tr>';
+            setTableMessage(tbody, 'טוען משתמשים...');
 
             try {
-                const response = await fetch(`${API_BASE}/api/admin/users`);
+                const response = await fetch(`${API_BASE}/api/admin/users`, { credentials: 'same-origin' });
+                if (response.status === 401 || response.status === 403) {
+                    window.location.href = '/admin/login.html';
+                    return;
+                }
                 const users = await response.json();
-                tbody.innerHTML = '';
+                tbody.replaceChildren();
 
                 if (!users || users.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 20px;">אין משתמשים רשומים.</td></tr>';
+                    setTableMessage(tbody, 'אין משתמשים רשומים.');
                     return;
                 }
 
                 users.forEach(user => {
-                    const statusBadge = user.isVerified 
-                        ? '<span class="badge-status badge-success">✓ מאומת</span>' 
-                        : '<span class="badge-status badge-warning">⏳ ממתין לאימות</span>';
+                    const tr = document.createElement('tr');
 
-                    const roleBadge = user.role === 'Admin'
-                        ? '<span class="badge-status badge-admin">👑 מנהל</span>'
-                        : '<span class="badge-status badge-user">👤 לקוח</span>';
+                    // ID (ללא innerHTML למניעת XSS)
+                    const tdId = document.createElement('td');
+                    const bId = document.createElement('b');
+                    bId.textContent = `#${user.id}`;
+                    tdId.appendChild(bId);
+                    tr.appendChild(tdId);
 
-                    tbody.innerHTML += `
-                        <tr>
-                            <td><b>#${user.id}</b></td>
-                            <td>${user.fullname || '-'}</td>
-                            <td>${user.email}</td>
-                            <td>${roleBadge}</td>
-                            <td>${statusBadge}</td>
-                            <td>
-                                <button class="btn-delete" onclick="deleteUser(${user.id})">מחק</button>
-                            </td>
-                        </tr>
-                    `;
+                    // שם מלא
+                    const tdName = document.createElement('td');
+                    tdName.textContent = user.fullname || '-';
+                    tr.appendChild(tdName);
+
+                    // אימייל
+                    const tdEmail = document.createElement('td');
+                    tdEmail.textContent = user.email;
+                    tr.appendChild(tdEmail);
+
+                    // תפקיד
+                    const tdRole = document.createElement('td');
+                    const roleSpan = document.createElement('span');
+                    roleSpan.className = user.role === 'Admin' ? 'badge-status badge-admin' : 'badge-status badge-user';
+                    roleSpan.textContent = user.role === 'Admin' ? '👑 מנהל' : '👤 לקוח';
+                    tdRole.appendChild(roleSpan);
+                    tr.appendChild(tdRole);
+
+                    // סטטוס אימות
+                    const tdStatus = document.createElement('td');
+                    const statusSpan = document.createElement('span');
+                    statusSpan.className = user.isVerified ? 'badge-status badge-success' : 'badge-status badge-warning';
+                    statusSpan.textContent = user.isVerified ? '✓ מאומת' : '⏳ ממתין לאימות';
+                    tdStatus.appendChild(statusSpan);
+                    tr.appendChild(tdStatus);
+
+                    // פעולות (שינוי תפקיד + מחיקה)
+                    const tdActions = document.createElement('td');
+                    const nextRole = user.role === 'Admin' ? 'User' : 'Admin';
+                    const roleBtn = document.createElement('button');
+                    roleBtn.className = 'btn-role';
+                    roleBtn.textContent = nextRole === 'Admin' ? 'הפוך למנהל' : 'הורד ללקוח';
+                    roleBtn.addEventListener('click', () => changeRole(user.id, nextRole));
+                    tdActions.appendChild(roleBtn);
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'btn-delete';
+                    deleteBtn.textContent = 'מחק';
+                    deleteBtn.addEventListener('click', () => deleteUser(user.id));
+                    tdActions.appendChild(deleteBtn);
+
+                    tr.appendChild(tdActions);
+                    tbody.appendChild(tr);
                 });
             } catch (error) {
                 console.error('Error fetching users:', error);
-                tbody.innerHTML = '<tr><td colspan="6" style="color: #ef4444; text-align: center; font-weight: bold; padding: 20px;">שגיאה בשליפת המשתמשים.</td></tr>';
+                setTableMessage(tbody, 'שגיאה בשליפת המשתמשים.', '#ef4444', true);
+            }
+        }
+
+        async function changeRole(id, newRole) {
+            if (!confirm(`לשנות את תפקיד משתמש #${id} ל-${newRole}?`)) return;
+
+            try {
+                const response = await fetch(`${API_BASE}/api/admin/users/${id}/role`, {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ role: newRole })
+                });
+                const result = await response.json();
+                alert(result.message);
+                loadUsers();
+            } catch {
+                alert('שגיאה בעדכון התפקיד');
             }
         }
 
@@ -584,7 +685,10 @@
             if (!confirm(`האם אתה בטוח שברצונך למחוק לצמיתות את משתמש #${id}?`)) return;
 
             try {
-                const response = await fetch(`${API_BASE}/api/admin/users/${id}`, { method: 'DELETE' });
+                const response = await fetch(`${API_BASE}/api/admin/users/${id}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin'
+                });
                 const result = await response.json();
                 alert(result.message);
                 loadUsers();
@@ -594,21 +698,40 @@
         }
 
         async function loadSystemInfo() {
+            const container = document.getElementById('systemStatusInfo');
             try {
-                const res = await fetch(`${API_BASE}/api/system/status`);
+                const res = await fetch(`${API_BASE}/api/system/status`, { credentials: 'same-origin' });
+                if (!res.ok) return;
                 const data = await res.json();
-                document.getElementById('systemStatusInfo').innerHTML = `
-                    <div>🔹 סוג מסד נתונים: <b>${data.dbType}</b></div>
-                    <div>🔹 חיבור מסד נתונים: <b style="color: ${data.dbConnected ? '#10b981' : '#ef4444'}">${data.dbStatus}</b></div>
-                    <div>🔹 פרוטוקול תקשורת: <b>${data.protocol}</b></div>
-                    <div>🔹 פורט האזנה פעיל: <b>${data.listenPort}</b></div>
-                `;
+
+                container.replaceChildren();
+                const rows = [
+                    { label: '🔹 סוג מסד נתונים: ', value: data.dbType },
+                    { label: '🔹 חיבור מסד נתונים: ', value: data.dbStatus, color: data.dbConnected ? '#10b981' : '#ef4444' },
+                    { label: '🔹 פרוטוקול תקשורת: ', value: data.protocol },
+                    { label: '🔹 שרת סוקטים: ', value: data.socketStatus, color: data.socketRunning ? '#10b981' : '#ef4444' },
+                    { label: '🔹 פורט האזנה ווב: ', value: data.listenPort }
+                ];
+
+                rows.forEach(item => {
+                    const div = document.createElement('div');
+                    div.textContent = item.label;
+                    const b = document.createElement('b');
+                    b.textContent = item.value;
+                    if (item.color) b.style.color = item.color;
+                    div.appendChild(b);
+                    container.appendChild(div);
+                });
             } catch (e) {
-                document.getElementById('systemStatusInfo').textContent = 'שגיאה בטעינת נתוני מערכת.';
+                container.textContent = 'שגיאה בטעינת נתוני מערכת.';
             }
         }
 
-        loadUsers();
+        (async () => {
+            if (await verifyAdminSession()) {
+                loadUsers();
+            }
+        })();
     </script>
 </body>
 </html>

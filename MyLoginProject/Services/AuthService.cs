@@ -2,13 +2,27 @@ using System.Net;
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using BCrypt.Net;
 
 namespace MyLoginProject.Services;
 
+/// <summary>
+/// שירותי הצפנת סיסמאות, הפקת קודים קריפטוגרפיים, אימות קלט ושליחת מיילים.
+/// </summary>
 public class AuthService
 {
     private readonly IConfiguration _config;
+
+    private static readonly Regex EmailRegex = new(
+        @"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly Regex FullnameRegex = new(
+        @"^[\p{L}\p{N}\s\-'.]{2,60}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
 
     public AuthService(IConfiguration config)
     {
@@ -17,26 +31,75 @@ public class AuthService
 
     public string HashPassword(string password)
     {
-        return BCrypt.Net.BCrypt.HashPassword(password);
+        return BCrypt.Net.BCrypt.HashPassword(password, workFactor: 11);
     }
 
     public bool VerifyPassword(string password, string hashedPassword)
     {
-        if (string.IsNullOrEmpty(hashedPassword)) return false;
+        if (string.IsNullOrEmpty(password) || string.IsNullOrEmpty(hashedPassword))
+            return false;
 
-        if (hashedPassword.StartsWith("$2a$") || hashedPassword.StartsWith("$2b$") || hashedPassword.StartsWith("$2y$") || hashedPassword.StartsWith("$2x$"))
+        if (!hashedPassword.StartsWith("$2a$") && !hashedPassword.StartsWith("$2b$") &&
+            !hashedPassword.StartsWith("$2y$") && !hashedPassword.StartsWith("$2x$"))
         {
-            try { return BCrypt.Net.BCrypt.Verify(password, hashedPassword); }
-            catch { return false; }
+            return false;
         }
 
-        using var sha256 = SHA256.Create();
-        var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
-        var shaHash = Convert.ToHexString(bytes).ToLower();
-        return shaHash.Equals(hashedPassword, StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(password, hashedPassword);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
-    public void SendEmail(string toEmail, string code, string subjectTitle, string purposeTitle)
+    /// <summary>
+    /// יצירת קוד אימות בן 6 ספרות באמצעות מחולל אקראיות קריפטוגרפי.
+    /// </summary>
+    public string GenerateVerificationCode()
+    {
+        return RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+    }
+
+    /// <summary>
+    /// השוואת מחרוזות בזמן קבוע למניעת Timing Attacks על קודי אימות.
+    /// </summary>
+    public bool FixedTimeCodeEquals(string? storedCode, string? providedCode)
+    {
+        if (string.IsNullOrEmpty(storedCode) || string.IsNullOrEmpty(providedCode))
+            return false;
+
+        byte[] a = Encoding.UTF8.GetBytes(storedCode.Trim());
+        byte[] b = Encoding.UTF8.GetBytes(providedCode.Trim());
+        return CryptographicOperations.FixedTimeEquals(a, b);
+    }
+
+    public bool IsValidEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 254)
+            return false;
+
+        try { return EmailRegex.IsMatch(email.Trim()); }
+        catch { return false; }
+    }
+
+    public bool IsValidFullname(string? fullname)
+    {
+        if (string.IsNullOrWhiteSpace(fullname))
+            return false;
+
+        try { return FullnameRegex.IsMatch(fullname.Trim()); }
+        catch { return false; }
+    }
+
+    public bool IsStrongPassword(string? password)
+    {
+        return !string.IsNullOrEmpty(password) && password.Length >= 8 && password.Length <= 128;
+    }
+
+    public async Task<bool> SendEmailAsync(string toEmail, string code, string subjectTitle, string purposeTitle)
     {
         try
         {
@@ -46,7 +109,7 @@ public class AuthService
             if (string.IsNullOrEmpty(smtpEmail) || string.IsNullOrEmpty(smtpKey))
             {
                 Console.WriteLine("[BREVO ERROR]: SMTP Credentials are missing in configuration.");
-                return;
+                return false;
             }
 
             using var smtpClient = new SmtpClient("smtp-relay.brevo.com", 587)
@@ -54,10 +117,11 @@ public class AuthService
                 Credentials = new NetworkCredential(smtpEmail, smtpKey),
                 EnableSsl = true,
                 DeliveryMethod = SmtpDeliveryMethod.Network,
-                UseDefaultCredentials = false
+                UseDefaultCredentials = false,
+                Timeout = 10000
             };
 
-            var mailMessage = new MailMessage
+            using var mailMessage = new MailMessage
             {
                 From = new MailAddress("aminov102030@gmail.com", "OSI Simulator"),
                 Subject = $"{subjectTitle} - OSI Simulator",
@@ -65,7 +129,7 @@ public class AuthService
                     <div dir='rtl' style='font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e0e0e0; border-radius: 12px; max-width: 500px; margin: 0 auto; box-shadow: 0 4px 10px rgba(0,0,0,0.05);'>
                         <h2 style='color: #4f46e5; text-align: center; margin-top: 0;'>OSI Simulator</h2>
                         <h3 style='color: #333;'>שלום,</h3>
-                        <p style='font-size: 16px; color: #555;'>קוד האימות שלך עבור {purposeTitle} הוא:</p>
+                        <p style='font-size: 16px; color: #555;'>קוד האימות שלך עבור {purposeTitle} הוא (בתוקף ל-10 דקות):</p>
                         <div style='background: #f4f4f9; text-align: center; padding: 15px 25px; border-radius: 8px; margin: 15px 0;'>
                             <span style='font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #4f46e5;'>{code}</span>
                         </div>
@@ -75,12 +139,14 @@ public class AuthService
             };
 
             mailMessage.To.Add(toEmail);
-            smtpClient.Send(mailMessage);
-            Console.WriteLine($"[BREVO SUCCESS] Email sent to {toEmail} for {purposeTitle} with code {code}");
+            await smtpClient.SendMailAsync(mailMessage);
+            Console.WriteLine($"[BREVO SUCCESS] Verification email sent for {purposeTitle}.");
+            return true;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[BREVO ERROR]: {ex.Message}");
+            Console.WriteLine($"[BREVO ERROR]: Failed to send email ({ex.GetType().Name}).");
+            return false;
         }
     }
 }

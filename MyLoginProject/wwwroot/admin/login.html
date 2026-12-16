@@ -222,7 +222,7 @@
     </div>
 
     <script>
-        const API_BASE = window.location.port === '5025' ? '' : 'http://localhost:5025';
+        const API_BASE = '';
 
         function loginAdmin() {
             const email = document.getElementById('email').value.trim();
@@ -235,6 +235,7 @@
 
             fetch(`${API_BASE}/api/auth/login`, {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email: email, password })
             })
@@ -242,16 +243,16 @@
                 const data = await response.json().catch(() => ({}));
                 if (response.ok && data.success) {
                     if (data.role !== 'Admin') {
+                        await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'same-origin' });
                         alert("שגיאת הרשאה: חשבון זה אינו מוגדר כמנהל מערכת.");
                         return;
                     }
 
                     if (data.fullname) sessionStorage.setItem('userName', data.fullname);
                     sessionStorage.setItem('userRole', data.role);
-                    sessionStorage.setItem('userEmail', email);
                     
                     alert(data.message || "התחברת בהצלחה כמנהל מערכת!");
-                    window.location.href = window.location.port === '5025' ? '/admin/dashboard.html' : 'dashboard.html';
+                    window.location.href = '/admin/dashboard.html';
                 } else {
                     alert(data.message || "אימייל או סיסמה שגויים.");
                 }

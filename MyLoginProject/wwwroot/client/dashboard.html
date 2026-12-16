@@ -396,7 +396,7 @@
                     <p>● לקוח מחובר</p>
                 </div>
             </div>
-            <a href="login.html" class="btn-logout" onclick="sessionStorage.clear()">
+            <a href="login.html" class="btn-logout" onclick="event.preventDefault(); logout();">
                 <span>🚪</span>
                 <span>התנתק מהמערכת</span>
             </a>
@@ -445,7 +445,7 @@
                         <td class="status-label">מצב מסד נתונים</td>
                     </tr>
                     <tr>
-                        <td class="status-value" id="portVal" style="font-size: 20px; font-weight: 800;">5057</td>
+                        <td class="status-value" id="portVal" style="font-size: 20px; font-weight: 800;">...</td>
                         <td class="status-label">פורט האזנה</td>
                     </tr>
                 </tbody>
@@ -454,20 +454,42 @@
     </main>
 
     <script>
-        const API_BASE = (window.location.port === '5025' || window.location.port === '')
-            ? ''
-            : `${window.location.protocol}//${window.location.hostname || 'localhost'}:5025`;
+        const API_BASE = '';
 
-        const savedName = sessionStorage.getItem('userName');
-        if (savedName) {
-            document.getElementById('sidebarUserName').textContent = savedName;
-            document.getElementById('welcomeTitle').textContent = `שלום, ${savedName}! 👋`;
-            document.getElementById('avatarInitial').textContent = savedName.trim().charAt(0);
+        async function loadProfile() {
+            try {
+                const res = await fetch(`${API_BASE}/api/client/profile`, { credentials: 'same-origin' });
+                if (res.status === 401 || res.status === 403) {
+                    window.location.href = '/client/login.html';
+                    return;
+                }
+                if (!res.ok) return;
+
+                const profile = await res.json();
+                const displayName = profile.fullname || profile.email || 'משתמש';
+                document.getElementById('sidebarUserName').textContent = displayName;
+                document.getElementById('welcomeTitle').textContent = `שלום, ${displayName}! 👋`;
+                document.getElementById('avatarInitial').textContent = displayName.trim().charAt(0);
+            } catch (err) {
+                console.warn("Profile load error:", err);
+            }
+        }
+
+        async function logout() {
+            try {
+                await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'same-origin' });
+            } catch { }
+            sessionStorage.clear();
+            window.location.href = '/client/login.html';
         }
 
         async function fetchSystemStatus() {
             try {
-                const res = await fetch(`${API_BASE}/api/system/status`);
+                const res = await fetch(`${API_BASE}/api/system/status`, { credentials: 'same-origin' });
+                if (res.status === 401) {
+                    window.location.href = '/client/login.html';
+                    return;
+                }
                 if (!res.ok) return;
                 const data = await res.json();
 
@@ -476,24 +498,41 @@
                 const socketDotWrapper = document.getElementById('socketDotWrapper');
 
                 if (data.socketRunning) {
-                    socketText.textContent = "פועל ומאזין";
+                    socketText.textContent = data.socketStatus || "פועל ומאזין";
                     socketText.className = "text-green";
                     socketDot.className = "dot-core green";
                     socketDotWrapper.className = "dot-wrapper green";
                 } else {
-                    socketText.textContent = "השרת מנותק";
+                    socketText.textContent = data.socketStatus || "לא פעיל";
                     socketText.className = "text-red";
                     socketDot.className = "dot-core red";
                     socketDotWrapper.className = "dot-wrapper red";
                 }
 
-                document.getElementById('protocolVal').textContent = data.protocol || "WebSocket (TCP)";
-                document.getElementById('portVal').textContent = data.listenPort || "5057";
+                const dbText = document.getElementById('dbStatusText');
+                const dbDot = document.getElementById('dbDot');
+                const dbDotWrapper = document.getElementById('dbDotWrapper');
+
+                if (data.dbConnected) {
+                    dbText.textContent = data.dbStatus || "מחובר ותקין";
+                    dbText.className = "text-green";
+                    dbDot.className = "dot-core green";
+                    dbDotWrapper.className = "dot-wrapper green";
+                } else {
+                    dbText.textContent = data.dbStatus || "שגיאת חיבור";
+                    dbText.className = "text-red";
+                    dbDot.className = "dot-core red";
+                    dbDotWrapper.className = "dot-wrapper red";
+                }
+
+                document.getElementById('protocolVal').textContent = data.protocol || "HTTPS + SignalR";
+                document.getElementById('portVal').textContent = data.listenPort || window.location.port || "7261";
             } catch (err) {
                 console.warn("Client status fetch error:", err);
             }
         }
 
+        loadProfile();
         fetchSystemStatus();
         setInterval(fetchSystemStatus, 4000);
     </script>

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Npgsql;
 using MyLoginProject.Data;
 
@@ -7,65 +8,65 @@ public static class ClientEndpoints
 {
     public static void MapClientEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/api/client");
+        var group = app.MapGroup("/api/client").RequireAuthorization();
 
-        // פרופיל אישי של הלקוח
-        group.MapGet("/profile", async (string email, DatabaseContext db) =>
+        // פרופיל אישי של הלקוח – נשלף מתוך ה-Claims של המשתמש המחובר בלבד (לא מפרמטר)
+        group.MapGet("/profile", async (HttpContext httpContext, DatabaseContext db) =>
         {
-            if (string.IsNullOrWhiteSpace(email))
-                return Results.BadRequest(new { success = false, message = "נא לספק אימייל." });
+            var idClaim = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(idClaim, out int userId))
+                return Results.Unauthorized();
 
-            using var connection = db.CreateConnection();
-            await connection.OpenAsync();
-
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT Id, Fullname, Email, IsVerified, Role FROM Users WHERE LOWER(TRIM(Email)) = LOWER(TRIM(@email));";
-            command.Parameters.AddWithValue("@email", email);
-
-            using var reader = await command.ExecuteReaderAsync();
-            if (await reader.ReadAsync())
+            try
             {
-                return Results.Ok(new
-                {
-                    id = reader.GetInt32(0),
-                    fullname = reader.IsDBNull(1) ? "" : reader.GetString(1),
-                    email = reader.GetString(2),
-                    isVerified = !reader.IsDBNull(3) && reader.GetBoolean(3),
-                    role = reader.IsDBNull(4) ? "User" : reader.GetString(4)
-                });
-            }
+                using var connection = db.CreateConnection();
+                await connection.OpenAsync();
 
-            return Results.NotFound(new { success = false, message = "משתמש לא נמצא." });
+                var command = connection.CreateCommand();
+                command.CommandText = "SELECT Id, Fullname, Email, IsVerified, Role FROM Users WHERE Id = @id;";
+                command.Parameters.AddWithValue("@id", userId);
+
+                using var reader = await command.ExecuteReaderAsync();
+                if (await reader.ReadAsync())
+                {
+                    return Results.Ok(new
+                    {
+                        id = reader.GetInt32(0),
+                        fullname = reader.IsDBNull(1) ? "" : reader.GetString(1),
+                        email = reader.GetString(2),
+                        isVerified = !reader.IsDBNull(3) && reader.GetBoolean(3),
+                        role = reader.IsDBNull(4) ? "User" : reader.GetString(4)
+                    });
+                }
+
+                return Results.NotFound(new { success = false, message = "משתמש לא נמצא." });
+            }
+            catch (Exception)
+            {
+                return Results.Json(new { success = false, message = "שגיאת שרת בשליפת הפרופיל." }, statusCode: 500);
+            }
         });
     }
 
     public static void MapSystemEndpoints(this WebApplication app)
     {
-        // סטטוס מערכתי (Socket & DB)
-        app.MapGet("/api/system/status", async (DatabaseContext db) =>
+        // סטטוס מערכתי אמיתי (DB + פורטים + סטטוס שרת הסוקטים)
+        app.MapGet("/api/system/status", async (HttpContext httpContext, DatabaseContext db) =>
         {
-            bool dbConnected = false;
-            try
-            {
-                using var connection = db.CreateConnection();
-                await connection.OpenAsync();
-                dbConnected = true;
-            }
-            catch
-            {
-                dbConnected = false;
-            }
+            bool dbConnected = await db.TestConnectionAsync();
+            string webPort = httpContext.Request.Host.Port?.ToString() ?? "7261";
 
             return Results.Ok(new
             {
-                socketRunning = true,
-                socketStatus = "פועל ומאזין",
-                protocol = "WebSocket (TCP)",
+                socketRunning = false,
+                socketStatus = "טרם הופעל (יופעל בשלב הסוקטים)",
+                protocol = "HTTP / HTTPS + SignalR (TCP Socket בהקמה)",
                 dbType = "PostgreSQL",
                 dbConnected = dbConnected,
                 dbStatus = dbConnected ? "מחובר ותקין" : "שגיאת חיבור למסד",
-                listenPort = "5057"
+                listenPort = webPort,
+                socketPort = (int?)null
             });
-        });
+        }).RequireAuthorization();
     }
 }

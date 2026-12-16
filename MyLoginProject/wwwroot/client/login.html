@@ -217,11 +217,12 @@
     </div>
 
     <script>
-        const API_BASE = window.location.port === '5025' ? '' : 'http://localhost:5025';
+        const API_BASE = '';
 
         function login() {
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
+            const rememberMe = document.getElementById('rememberMe').checked;
             const termsChecked = document.getElementById('termsCheckbox').checked;
 
             if (!termsChecked) {
@@ -235,20 +236,20 @@
 
             fetch(`${API_BASE}/api/auth/login`, {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: email.trim(), password })
+                body: JSON.stringify({ email: email.trim(), password, rememberMe })
             })
             .then(async response => {
                 const data = await response.json().catch(() => ({}));
                 if (response.ok && data.success) {
                     if (data.fullname) sessionStorage.setItem('userName', data.fullname);
                     if (data.role) sessionStorage.setItem('userRole', data.role);
-                    sessionStorage.setItem('userEmail', email.trim());
                     
                     alert(data.message || "התחברת בהצלחה!");
                     
                     // כניסת לקוח מובילה תמיד ישירות ללוח הבקרה של הלקוח
-                    window.location.href = window.location.port === '5025' ? '/client/dashboard.html' : 'dashboard.html';
+                    window.location.href = '/client/dashboard.html';
                 } else {
                     alert(data.message || "אימייל או סיסמה שגויים.");
                 }
