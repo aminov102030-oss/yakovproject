@@ -190,16 +190,16 @@
 <body>
 
     <div class="main-card">
-        <div class="form-side">
+        <form class="form-side" onsubmit="event.preventDefault(); loginAdmin();">
             <span class="admin-tag">🛡️ ADMIN ACCESS</span>
             <h2 class="title">כניסת מנהל מערכת</h2>
             <p class="subtitle">הזן פרטי מנהל לצפייה וניהול המערכת</p>
             
             <div class="input-group">
-                <input type="email" id="email" placeholder="אימייל מנהל מערכת" required />
+                <input type="email" id="email" autocomplete="email" placeholder="אימייל מנהל מערכת" required />
             </div>
             <div class="input-group">
-                <input type="password" id="password" placeholder="סיסמה" required />
+                <input type="password" id="password" autocomplete="current-password" placeholder="סיסמה" required />
             </div>
 
             <div class="extra-links">
@@ -207,8 +207,8 @@
                 <a href="../client/fpassword.html">שכחת סיסמה?</a>
             </div>
             
-            <button class="submit-btn" onclick="loginAdmin()">התחבר לפאנל הניהול</button>
-        </div>
+            <button type="submit" class="submit-btn">התחבר לפאנל הניהול</button>
+        </form>
 
         <div class="logo-side">
             <div class="logo-box">

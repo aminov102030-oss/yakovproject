@@ -178,14 +178,14 @@
 <body>
 
     <div class="main-card">
-        <div class="form-side">
+        <form class="form-side" onsubmit="event.preventDefault(); login();">
             <p class="subtitle">SIMULATOR LOGIN</p>
             
             <div class="input-group">
-                <input type="email" id="email" placeholder="אימייל / שם משתמש" required />
+                <input type="email" id="email" autocomplete="email" placeholder="אימייל / שם משתמש" required />
             </div>
             <div class="input-group">
-                <input type="password" id="password" placeholder="סיסמה" required />
+                <input type="password" id="password" autocomplete="current-password" placeholder="סיסמה" required />
             </div>
 
             <div class="extra-links">
@@ -203,8 +203,8 @@
                 <label for="termsCheckbox">אני מאשר/ת את <a href="#" target="_blank">תנאי השימוש ומדיניות הפרטיות</a></label>
             </div>
             
-            <button class="submit-btn" onclick="login()">התחבר עכשיו</button>
-        </div>
+            <button type="submit" class="submit-btn">התחבר עכשיו</button>
+        </form>
 
         <div class="logo-side">
             <div class="logo-box">

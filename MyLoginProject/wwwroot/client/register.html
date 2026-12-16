@@ -184,18 +184,18 @@
             <p class="subtitle" id="form-subtitle">SIMULATOR REGISTER</p>
             
             <!-- שלב 1: מילוי פרטי הרשמה -->
-            <div id="registerFields" style="width: 100%;">
+            <form id="registerFields" style="width: 100%;" onsubmit="event.preventDefault(); register();">
                 <div class="input-group">
-                    <input type="text" id="fullname" placeholder="שם מלא" required />
+                    <input type="text" id="fullname" autocomplete="name" placeholder="שם מלא" required />
                 </div>
                 <div class="input-group">
-                    <input type="email" id="email" placeholder="אימייל / שם משתמש" required />
+                    <input type="email" id="email" autocomplete="email" placeholder="אימייל / שם משתמש" required />
                 </div>
                 <div class="input-group">
-                    <input type="password" id="password" placeholder="סיסמה" required />
+                    <input type="password" id="password" autocomplete="new-password" placeholder="סיסמה" required />
                 </div>
                 <div class="input-group">
-                    <input type="password" id="confirmPassword" placeholder="אימות סיסמה" required />
+                    <input type="password" id="confirmPassword" autocomplete="new-password" placeholder="אימות סיסמה" required />
                 </div>
 
                 <div class="extra-links">
@@ -207,21 +207,21 @@
                     <label for="termsCheckbox">אני מאשר/ת את <a href="#" target="_blank">תנאי השימוש ומדיניות הפרטיות</a></label>
                 </div>
                 
-                <button class="submit-btn" id="registerBtn" onclick="register()">צור חשבון חדש</button>
-            </div>
+                <button type="submit" class="submit-btn" id="registerBtn">צור חשבון חדש</button>
+            </form>
 
             <!-- שלב 2: אימות קוד במייל -->
-            <div id="verificationFields" class="hidden" style="width: 100%;">
+            <form id="verificationFields" class="hidden" style="width: 100%;" onsubmit="event.preventDefault(); verifyRegistration();">
                 <p style="font-size: 14px; color: #475569; margin-bottom: 15px;">קוד אימות בן 6 ספרות נשלח לכתובת המייל שלך.<br>הזן אותו להשלמת יצירת החשבון:</p>
                 <div class="input-group">
-                    <input type="text" id="verificationCode" placeholder="הכנס את קוד האימות שנשלח למייל" required />
+                    <input type="text" id="verificationCode" autocomplete="one-time-code" placeholder="הכנס את קוד האימות שנשלח למייל" required />
                 </div>
                 <div class="extra-links" style="display: flex; justify-content: space-between; margin-bottom: 15px;">
                     <a onclick="resendCode()" style="color: #6366f1;">שלח קוד שוב</a>
                     <a onclick="backToRegister()" style="color: #64748b;">חזרה לפרטים</a>
                 </div>
-                <button class="submit-btn" id="verifyBtn" onclick="verifyRegistration()">אמת קוד והפעל חשבון</button>
-            </div>
+                <button type="submit" class="submit-btn" id="verifyBtn">אמת קוד והפעל חשבון</button>
+            </form>
         </div>
 
         <div class="logo-side">
