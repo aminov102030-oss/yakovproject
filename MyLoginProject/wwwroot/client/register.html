@@ -3,6 +3,11 @@
 <head>
     <meta charset="utf-8" />
     <title>הרשמה - סימולטור OSI</title>
+    <script>
+        if (window.location.protocol === 'file:' || window.location.port === '5500' || window.location.port === '5501') {
+            window.location.replace('https://localhost:7261/client/register.html');
+        }
+    </script>
     <style>
         * { box-sizing: border-box; }
         body { 

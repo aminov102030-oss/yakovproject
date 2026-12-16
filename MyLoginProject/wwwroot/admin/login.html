@@ -3,6 +3,11 @@
 <head>
     <meta charset="utf-8" />
     <title>כניסת מנהל מערכת - סימולטור OSI</title>
+    <script>
+        if (window.location.protocol === 'file:' || window.location.port === '5500' || window.location.port === '5501') {
+            window.location.replace('https://localhost:7261/admin/login.html');
+        }
+    </script>
     <style>
         * { box-sizing: border-box; }
         body { 
@@ -230,11 +235,6 @@
 
             if (!email || !password) {
                 alert("נא למלא את כל שדות החובה.");
-                return;
-            }
-
-            if (window.location.port === '5500' || window.location.protocol === 'file:') {
-                alert("יש לפתוח את פאנל המנהל דרך כתובת השרת המאובטח: https://localhost:7261/admin/login");
                 return;
             }
 

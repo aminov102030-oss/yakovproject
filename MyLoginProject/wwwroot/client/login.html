@@ -3,6 +3,11 @@
 <head>
     <meta charset="utf-8" />
     <title>התחברות - סימולטור OSI</title>
+    <script>
+        if (window.location.protocol === 'file:' || window.location.port === '5500' || window.location.port === '5501') {
+            window.location.replace('https://localhost:7261/client/login.html');
+        }
+    </script>
     <style>
         * { box-sizing: border-box; }
         body { 
@@ -231,11 +236,6 @@
             }
             if (!email || !password) {
                 alert("נא למלא את כל שדות החובה.");
-                return;
-            }
-
-            if (window.location.port === '5500' || window.location.protocol === 'file:') {
-                alert("יש לפתוח את המערכת דרך כתובת השרת המאובטח: https://localhost:7261/client/login");
                 return;
             }
 
