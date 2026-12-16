@@ -21,7 +21,7 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/api/auth").RequireRateLimiting("auth");
 
-        // 1. הרשמת משתמש לקוח
+        // 1. הרשמת משתמש לקוח (מתואמת אטומית למניעת שליחה כפולה במקביל + Rollback בכשל מייל)
         group.MapPost("/register", async (RegisterRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (!auth.IsValidFullname(req.Fullname))
@@ -40,56 +40,63 @@ public static class AuthEndpoints
 
             try
             {
+                using var emailLock = await auth.AcquireEmailSendLockAsync(cleanEmail);
                 using var connection = db.CreateConnection();
                 await connection.OpenAsync();
 
-                var checkCmd = connection.CreateCommand();
-                checkCmd.CommandText = "SELECT IsVerified, LastCodeSentAt, LockedUntil FROM Users WHERE LOWER(TRIM(Email)) = @email;";
-                checkCmd.Parameters.AddWithValue("@email", cleanEmail);
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                DateTimeOffset cooldownCutoff = now.Subtract(ResendCooldown);
 
-                using (var reader = await checkCmd.ExecuteReaderAsync())
-                {
-                    if (await reader.ReadAsync())
-                    {
-                        bool isVerified = !reader.IsDBNull(0) && reader.GetBoolean(0);
-                        if (isVerified)
-                            return Results.BadRequest(new { success = false, message = "כתובת האימייל כבר קיימת ומאומתת במערכת." });
-
-                        if (!reader.IsDBNull(2) && reader.GetFieldValue<DateTimeOffset>(2) > DateTimeOffset.UtcNow)
-                            return Results.Json(new { success = false, message = "החשבון נעול זמנית עקב ניסיונות כושלים. נסה שוב בעוד 15 דקות." }, statusCode: 429);
-
-                        if (!reader.IsDBNull(1) && reader.GetFieldValue<DateTimeOffset>(1) > DateTimeOffset.UtcNow.Subtract(ResendCooldown))
-                            return Results.Json(new { success = false, message = "נא להמתין כדקה לפני שליחת קוד חדש." }, statusCode: 429);
-                    }
-                }
-
+                // שמירה ושריון זמן השליחה בפעולה אטומית אחת למניעת שני קודים במקביל
                 var upsertCmd = connection.CreateCommand();
                 upsertCmd.CommandText = @"
                     INSERT INTO Users (Fullname, Email, Password, IsVerified, VerificationCode, CodePurpose, Role, FailedAttempts, LockedUntil, CodeExpiresAt, LastCodeSentAt) 
-                    VALUES (@fullname, @email, @password, FALSE, @code, @purpose, 'User', 0, NULL, @expiresAt, NULL)
+                    VALUES (@fullname, @email, @password, FALSE, @code, @purpose, 'User', 0, NULL, @expiresAt, @now)
                     ON CONFLICT (Email) DO UPDATE 
                     SET Fullname = @fullname, Password = @password, IsVerified = FALSE,
                         VerificationCode = @code, CodePurpose = @purpose,
-                        Role = 'User', FailedAttempts = 0, LockedUntil = NULL, CodeExpiresAt = @expiresAt, LastCodeSentAt = NULL
-                    WHERE Users.IsVerified = FALSE;
+                        Role = 'User', FailedAttempts = 0, LockedUntil = NULL, CodeExpiresAt = @expiresAt, LastCodeSentAt = @now
+                    WHERE Users.IsVerified = FALSE
+                      AND (Users.LockedUntil IS NULL OR Users.LockedUntil <= NOW())
+                      AND (Users.LastCodeSentAt IS NULL OR Users.LastCodeSentAt <= @cooldownCutoff)
+                    RETURNING Id;
                 ";
                 upsertCmd.Parameters.AddWithValue("@fullname", cleanFullname);
                 upsertCmd.Parameters.AddWithValue("@email", cleanEmail);
                 upsertCmd.Parameters.AddWithValue("@password", passwordHash);
                 upsertCmd.Parameters.AddWithValue("@code", code);
                 upsertCmd.Parameters.AddWithValue("@purpose", PurposeRegister);
-                upsertCmd.Parameters.AddWithValue("@expiresAt", DateTimeOffset.UtcNow.Add(CodeValidity));
-                await upsertCmd.ExecuteNonQueryAsync();
+                upsertCmd.Parameters.AddWithValue("@expiresAt", now.Add(CodeValidity));
+                upsertCmd.Parameters.AddWithValue("@now", now);
+                upsertCmd.Parameters.AddWithValue("@cooldownCutoff", cooldownCutoff);
+
+                var reservedId = await upsertCmd.ExecuteScalarAsync();
+                if (reservedId == null)
+                {
+                    var inspectCmd = connection.CreateCommand();
+                    inspectCmd.CommandText = "SELECT IsVerified, LockedUntil FROM Users WHERE LOWER(TRIM(Email)) = @email;";
+                    inspectCmd.Parameters.AddWithValue("@email", cleanEmail);
+
+                    using var reader = await inspectCmd.ExecuteReaderAsync();
+                    if (await reader.ReadAsync())
+                    {
+                        bool isVerified = !reader.IsDBNull(0) && reader.GetBoolean(0);
+                        if (isVerified)
+                            return Results.BadRequest(new { success = false, message = "כתובת האימייל כבר קיימת ומאומתת במערכת." });
+
+                        if (!reader.IsDBNull(1) && reader.GetFieldValue<DateTimeOffset>(1) > DateTimeOffset.UtcNow)
+                            return Results.Json(new { success = false, message = "החשבון נעול זמנית עקב ניסיונות כושלים. נסה שוב בעוד 15 דקות." }, statusCode: 429);
+                    }
+
+                    return Results.Json(new { success = false, message = "נא להמתין כדקה לפני שליחת קוד חדש." }, statusCode: 429);
+                }
 
                 bool sent = await auth.SendEmailAsync(cleanEmail, code, "קוד אימות להרשמה", "הפעלת החשבון");
                 if (!sent)
+                {
+                    await RollbackCodeSendAsync(connection, cleanEmail, code);
                     return Results.Json(new { success = false, message = "שגיאה בשליחת מייל האימות. בדוק את הגדרות השרת ונסה שוב." }, statusCode: 502);
-
-                var markSentCmd = connection.CreateCommand();
-                markSentCmd.CommandText = "UPDATE Users SET LastCodeSentAt = @sentAt WHERE LOWER(TRIM(Email)) = @email;";
-                markSentCmd.Parameters.AddWithValue("@sentAt", DateTimeOffset.UtcNow);
-                markSentCmd.Parameters.AddWithValue("@email", cleanEmail);
-                await markSentCmd.ExecuteNonQueryAsync();
+                }
 
                 return Results.Ok(new { success = true, message = "קוד אימות בן 6 ספרות נשלח למייל שלך (בתוקף ל-10 דקות)." });
             }
@@ -186,70 +193,69 @@ public static class AuthEndpoints
             }
         });
 
-        // 3. שליחה חוזרת של קוד הרשמה
+        // 3. שליחה חוזרת של קוד הרשמה (מתואמת אטומית + Rollback בכשל מייל)
         group.MapPost("/resend-code", async (ResendCodeRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (!auth.IsValidEmail(req.Email))
                 return Results.BadRequest(new { success = false, message = "נא להזין כתובת אימייל תקינה." });
 
             string cleanEmail = req.Email.Trim().ToLowerInvariant();
+            string code = auth.GenerateVerificationCode();
 
             try
             {
+                using var emailLock = await auth.AcquireEmailSendLockAsync(cleanEmail);
                 using var connection = db.CreateConnection();
                 await connection.OpenAsync();
 
-                var checkCmd = connection.CreateCommand();
-                checkCmd.CommandText = "SELECT Id, IsVerified, LastCodeSentAt, LockedUntil FROM Users WHERE LOWER(TRIM(Email)) = @email;";
-                checkCmd.Parameters.AddWithValue("@email", cleanEmail);
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                DateTimeOffset cooldownCutoff = now.Subtract(ResendCooldown);
 
-                int userId = 0;
-                bool isVerified = false;
-                DateTimeOffset? lastSent = null;
-                DateTimeOffset? lockedUntil = null;
+                var atomicCmd = connection.CreateCommand();
+                atomicCmd.CommandText = @"
+                    UPDATE Users 
+                    SET VerificationCode = @code, CodePurpose = @purpose, CodeExpiresAt = @expiresAt,
+                        LastCodeSentAt = @now, FailedAttempts = 0
+                    WHERE LOWER(TRIM(Email)) = @email
+                      AND IsVerified = FALSE
+                      AND (LockedUntil IS NULL OR LockedUntil <= NOW())
+                      AND (LastCodeSentAt IS NULL OR LastCodeSentAt <= @cooldownCutoff)
+                    RETURNING Id;
+                ";
+                atomicCmd.Parameters.AddWithValue("@code", code);
+                atomicCmd.Parameters.AddWithValue("@purpose", PurposeRegister);
+                atomicCmd.Parameters.AddWithValue("@expiresAt", now.Add(CodeValidity));
+                atomicCmd.Parameters.AddWithValue("@now", now);
+                atomicCmd.Parameters.AddWithValue("@email", cleanEmail);
+                atomicCmd.Parameters.AddWithValue("@cooldownCutoff", cooldownCutoff);
 
-                using (var reader = await checkCmd.ExecuteReaderAsync())
+                var reservedId = await atomicCmd.ExecuteScalarAsync();
+                if (reservedId == null)
                 {
+                    var checkCmd = connection.CreateCommand();
+                    checkCmd.CommandText = "SELECT IsVerified, LockedUntil FROM Users WHERE LOWER(TRIM(Email)) = @email;";
+                    checkCmd.Parameters.AddWithValue("@email", cleanEmail);
+
+                    using var reader = await checkCmd.ExecuteReaderAsync();
                     if (!await reader.ReadAsync())
                         return Results.BadRequest(new { success = false, message = "האימייל לא נמצא או שכבר אומת במערכת." });
 
-                    userId = reader.GetInt32(0);
-                    isVerified = !reader.IsDBNull(1) && reader.GetBoolean(1);
-                    lastSent = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
-                    lockedUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3);
-                }
+                    bool isVerified = !reader.IsDBNull(0) && reader.GetBoolean(0);
+                    if (isVerified)
+                        return Results.BadRequest(new { success = false, message = "החשבון כבר אומת במערכת." });
 
-                if (isVerified)
-                    return Results.BadRequest(new { success = false, message = "החשבון כבר אומת במערכת." });
+                    if (!reader.IsDBNull(1) && reader.GetFieldValue<DateTimeOffset>(1) > DateTimeOffset.UtcNow)
+                        return Results.Json(new { success = false, message = "החשבון ננעל זמנית. נסה שוב מאוחר יותר." }, statusCode: 429);
 
-                if (lockedUntil.HasValue && lockedUntil.Value > DateTimeOffset.UtcNow)
-                    return Results.Json(new { success = false, message = "החשבון ננעל זמנית. נסה שוב מאוחר יותר." }, statusCode: 429);
-
-                if (lastSent.HasValue && lastSent.Value > DateTimeOffset.UtcNow.Subtract(ResendCooldown))
                     return Results.Json(new { success = false, message = "נא להמתין דקה לפני בקשת קוד חדש." }, statusCode: 429);
-
-                string code = auth.GenerateVerificationCode();
-                var cmd = connection.CreateCommand();
-                cmd.CommandText = @"
-                    UPDATE Users 
-                    SET VerificationCode = @code, CodePurpose = @purpose, CodeExpiresAt = @expiresAt, FailedAttempts = 0
-                    WHERE Id = @id AND IsVerified = FALSE;
-                ";
-                cmd.Parameters.AddWithValue("@code", code);
-                cmd.Parameters.AddWithValue("@purpose", PurposeRegister);
-                cmd.Parameters.AddWithValue("@expiresAt", DateTimeOffset.UtcNow.Add(CodeValidity));
-                cmd.Parameters.AddWithValue("@id", userId);
-                await cmd.ExecuteNonQueryAsync();
+                }
 
                 bool sent = await auth.SendEmailAsync(cleanEmail, code, "קוד אימות חדש להרשמה", "הפעלת החשבון");
                 if (!sent)
+                {
+                    await RollbackCodeSendAsync(connection, cleanEmail, code);
                     return Results.Json(new { success = false, message = "שגיאה בשליחת המייל. נסה שוב מאוחר יותר." }, statusCode: 502);
-
-                var markCmd = connection.CreateCommand();
-                markCmd.CommandText = "UPDATE Users SET LastCodeSentAt = @sentAt WHERE Id = @id;";
-                markCmd.Parameters.AddWithValue("@sentAt", DateTimeOffset.UtcNow);
-                markCmd.Parameters.AddWithValue("@id", userId);
-                await markCmd.ExecuteNonQueryAsync();
+                }
 
                 return Results.Ok(new { success = true, message = "קוד אימות חדש בן 6 ספרות נשלח למייל שלך." });
             }
@@ -387,7 +393,7 @@ public static class AuthEndpoints
             return Results.Ok(new { success = true, message = "התנתקת בהצלחה." });
         });
 
-        // 5. שכחתי סיסמה – תשובה אחידה, מוגבל לחשבון מאומת, CodePurpose = RESET_PASSWORD
+        // 5. שכחתי סיסמה – תשובה אחידה, מוגבל לחשבון מאומת, מתואם אטומית + Rollback בכשל מייל
         group.MapPost("/forgot-password", async (ForgotPasswordRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (!auth.IsValidEmail(req.Email))
@@ -395,63 +401,46 @@ public static class AuthEndpoints
 
             const string uniformMessage = "אם כתובת האימייל קיימת ומאומתת במערכת, נשלח אליה קוד אימות בן 6 ספרות (בתוקף ל-10 דקות).";
             string cleanEmail = req.Email.Trim().ToLowerInvariant();
+            string code = auth.GenerateVerificationCode();
 
             try
             {
+                using var emailLock = await auth.AcquireEmailSendLockAsync(cleanEmail);
                 using var connection = db.CreateConnection();
                 await connection.OpenAsync();
 
-                var checkCmd = connection.CreateCommand();
-                checkCmd.CommandText = "SELECT Id, IsVerified, LastCodeSentAt, LockedUntil FROM Users WHERE LOWER(TRIM(Email)) = @email;";
-                checkCmd.Parameters.AddWithValue("@email", cleanEmail);
-
-                int? userId = null;
-                bool isVerified = false;
-                DateTimeOffset? lastSent = null;
-                DateTimeOffset? lockedUntil = null;
-
-                using (var reader = await checkCmd.ExecuteReaderAsync())
-                {
-                    if (await reader.ReadAsync())
-                    {
-                        userId = reader.GetInt32(0);
-                        isVerified = !reader.IsDBNull(1) && reader.GetBoolean(1);
-                        lastSent = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
-                        lockedUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3);
-                    }
-                }
-
-                if (!userId.HasValue || !isVerified)
-                    return Results.Ok(new { success = true, message = uniformMessage });
-
-                if (lockedUntil.HasValue && lockedUntil.Value > DateTimeOffset.UtcNow)
-                    return Results.Ok(new { success = true, message = uniformMessage });
-
-                if (lastSent.HasValue && lastSent.Value > DateTimeOffset.UtcNow.Subtract(ResendCooldown))
-                    return Results.Ok(new { success = true, message = uniformMessage });
-
-                string code = auth.GenerateVerificationCode();
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                DateTimeOffset cooldownCutoff = now.Subtract(ResendCooldown);
 
                 var updateCmd = connection.CreateCommand();
                 updateCmd.CommandText = @"
                     UPDATE Users 
-                    SET VerificationCode = @code, CodePurpose = @purpose, CodeExpiresAt = @expiresAt, FailedAttempts = 0 
-                    WHERE Id = @id AND IsVerified = TRUE;
+                    SET VerificationCode = @code, CodePurpose = @purpose, CodeExpiresAt = @expiresAt,
+                        LastCodeSentAt = @now, FailedAttempts = 0 
+                    WHERE LOWER(TRIM(Email)) = @email
+                      AND IsVerified = TRUE
+                      AND (LockedUntil IS NULL OR LockedUntil <= NOW())
+                      AND (LastCodeSentAt IS NULL OR LastCodeSentAt <= @cooldownCutoff)
+                    RETURNING Id;
                 ";
                 updateCmd.Parameters.AddWithValue("@code", code);
                 updateCmd.Parameters.AddWithValue("@purpose", PurposeResetPassword);
-                updateCmd.Parameters.AddWithValue("@expiresAt", DateTimeOffset.UtcNow.Add(CodeValidity));
-                updateCmd.Parameters.AddWithValue("@id", userId.Value);
-                await updateCmd.ExecuteNonQueryAsync();
+                updateCmd.Parameters.AddWithValue("@expiresAt", now.Add(CodeValidity));
+                updateCmd.Parameters.AddWithValue("@now", now);
+                updateCmd.Parameters.AddWithValue("@email", cleanEmail);
+                updateCmd.Parameters.AddWithValue("@cooldownCutoff", cooldownCutoff);
 
-                if (await auth.SendEmailAsync(cleanEmail, code, "קוד אימות לשחזור סיסמה", "שחזור הסיסמה"))
+                var reservedId = await updateCmd.ExecuteScalarAsync();
+                if (reservedId == null)
+                    return Results.Ok(new { success = true, message = uniformMessage });
+
+                bool sent = await auth.SendEmailAsync(cleanEmail, code, "קוד אימות לשחזור סיסמה", "שחזור הסיסמה");
+                if (!sent)
                 {
-                    var markCmd = connection.CreateCommand();
-                    markCmd.CommandText = "UPDATE Users SET LastCodeSentAt = @sentAt WHERE Id = @id;";
-                    markCmd.Parameters.AddWithValue("@sentAt", DateTimeOffset.UtcNow);
-                    markCmd.Parameters.AddWithValue("@id", userId.Value);
-                    await markCmd.ExecuteNonQueryAsync();
+                    await RollbackCodeSendAsync(connection, cleanEmail, code);
+                    return Results.Json(new { success = false, message = "שגיאה בשליחת מייל האיפוס. נסה שוב מאוחר יותר." }, statusCode: 502);
                 }
+
                 return Results.Ok(new { success = true, message = uniformMessage });
             }
             catch (Exception)
@@ -595,5 +584,22 @@ public static class AuthEndpoints
                 return Results.Json(new { success = false, message = "שגיאת שרת בעדכון הסיסמה." }, statusCode: 500);
             }
         });
+    }
+
+    private static async Task RollbackCodeSendAsync(NpgsqlConnection connection, string cleanEmail, string code)
+    {
+        try
+        {
+            using var rollbackCmd = connection.CreateCommand();
+            rollbackCmd.CommandText = @"
+                UPDATE Users
+                SET VerificationCode = NULL, CodePurpose = NULL, CodeExpiresAt = NULL, LastCodeSentAt = NULL
+                WHERE LOWER(TRIM(Email)) = @email AND VerificationCode = @code;
+            ";
+            rollbackCmd.Parameters.AddWithValue("@email", cleanEmail);
+            rollbackCmd.Parameters.AddWithValue("@code", code);
+            await rollbackCmd.ExecuteNonQueryAsync();
+        }
+        catch { }
     }
 }

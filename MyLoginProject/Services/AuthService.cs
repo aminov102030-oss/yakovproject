@@ -14,6 +14,9 @@ namespace MyLoginProject.Services;
 public class AuthService
 {
     private readonly IConfiguration _config;
+    private readonly SemaphoreSlim[] _emailSendStripes = Enumerable.Range(0, 256)
+        .Select(_ => new SemaphoreSlim(1, 1))
+        .ToArray();
 
     private static readonly Regex EmailRegex = new(
         @"^[^@\s]+@[^@\s]+\.[^@\s]+$",
@@ -97,6 +100,24 @@ public class AuthService
 
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// מנעול סדרתי לפי כתובת אימייל (Striped SemaphoreSlim) כדי למנוע שליחת מיילים מקבילים לאותו משתמש.
+    /// </summary>
+    public async Task<IDisposable> AcquireEmailSendLockAsync(string cleanEmail, CancellationToken ct = default)
+    {
+        byte stripe = SHA256.HashData(Encoding.UTF8.GetBytes(cleanEmail))[0];
+        SemaphoreSlim sem = _emailSendStripes[stripe];
+        await sem.WaitAsync(ct);
+        return new SemaphoreReleaser(sem);
+    }
+
+    private sealed class SemaphoreReleaser : IDisposable
+    {
+        private SemaphoreSlim? _sem;
+        public SemaphoreReleaser(SemaphoreSlim sem) => _sem = sem;
+        public void Dispose() => Interlocked.Exchange(ref _sem, null)?.Release();
+    }
 
     /// <summary>
     /// קידום אטומי של מונה ניסיונות כושלים במסד הנתונים (מניעת Race Condition בבקשות מקבילות)
