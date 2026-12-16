@@ -451,7 +451,7 @@
                     </tr>
                     <tr>
                         <td class="status-value" id="portVal" style="font-size: 20px; font-weight: 800;">...</td>
-                        <td class="status-label">פורט האזנה</td>
+                        <td class="status-label">פורט ווב / פורט סוקטים</td>
                     </tr>
                 </tbody>
             </table>
@@ -530,8 +530,11 @@
                     dbDotWrapper.className = "dot-wrapper red";
                 }
 
-                document.getElementById('protocolVal').textContent = data.protocol || "HTTPS + SignalR";
-                document.getElementById('portVal').textContent = data.listenPort || window.location.port || "7261";
+                document.getElementById('protocolVal').textContent = data.protocol || "HTTPS + TCP Socket";
+                const webPort = data.listenPort || window.location.port || "7261";
+                const sockPort = data.socketPort || 9000;
+                const activeClients = data.activeSocketClients ?? 0;
+                document.getElementById('portVal').textContent = `Web: ${webPort} | TCP: ${sockPort} (מחוברים: ${activeClients})`;
             } catch (err) {
                 console.warn("Client status fetch error:", err);
             }

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Npgsql;
 using MyLoginProject.Data;
 using MyLoginProject.Models;
+using MyLoginProject.Sockets;
 
 namespace MyLoginProject.Endpoints;
 
@@ -143,6 +144,19 @@ public static class AdminEndpoints
             {
                 return Results.Json(new { success = false, message = "שגיאת שרת בשליפת הסטטיסטיקות." }, statusCode: 500);
             }
+        });
+
+        // 5. צפייה בלקוחות הסוקט המחוברים כרגע לשרת ה-TCP
+        group.MapGet("/socket-clients", (SocketServer socketServer) =>
+        {
+            return Results.Ok(new
+            {
+                isRunning = socketServer.IsRunning,
+                port = socketServer.Port,
+                activeCount = socketServer.ActiveClientsCount,
+                totalMessages = socketServer.TotalMessagesProcessed,
+                clients = socketServer.GetConnectedClientSummaries()
+            });
         });
     }
 }

@@ -1,18 +1,23 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace MyLoginProject;
+namespace OsiNetworkCore;
 
 /// <summary>
-/// MySocket - מחלקת Socket עצמאית ב-C#
-/// מממשת את ארכיטקטורת התקשורת בפרויקט:
-/// Application -> Protocol -> MySocket -> Windows API (Winsock) -> TCP -> Network
+/// MySocket - מחלקת Socket עצמאית ב-C# מעל Windows Sockets (Winsock)
+/// כוללת פתרון שמות (DNS), הגבלות זמן (Timeouts), ומסגור אורך של 4 בתים + גודל מרבי מוגן.
 /// </summary>
 public class MySocket : IDisposable
 {
+    public const int DefaultReceiveTimeoutMs = 60_000;
+    public const int DefaultSendTimeoutMs = 10_000;
+    public const int MaxMessageBytes = 1024 * 1024; // מגבלת 1MB למניעת הצפת זיכרון (DoS)
+
     private Socket? _socket;
+    private readonly object _sendLock = new();
     private bool _isDisposed;
 
     public Socket? UnderlyingSocket => _socket;
@@ -20,28 +25,52 @@ public class MySocket : IDisposable
     public EndPoint? RemoteEndPoint => _socket?.RemoteEndPoint;
 
     /// <summary>
-    /// בנאי ראשי: יוצר Socket חדש מעל ה-API של מערכת ההפעלה (Windows Sockets / Winsock)
+    /// בנאי ראשי: יוצר TCP Socket חדש מעל ה-API של מערכת ההפעלה.
     /// </summary>
     public MySocket()
     {
         _socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        _socket.ReceiveTimeout = DefaultReceiveTimeoutMs;
+        _socket.SendTimeout = DefaultSendTimeoutMs;
     }
 
     /// <summary>
-    /// בנאי עזר: עוטף Socket קיים (למשל לאחר פעולת Accept בשרת)
+    /// בנאי עזר: עוטף Socket קיים שהתקבל לאחר Accept בשרת.
     /// </summary>
     public MySocket(Socket socket)
     {
         _socket = socket;
+        _socket.ReceiveTimeout = DefaultReceiveTimeoutMs;
+        _socket.SendTimeout = DefaultSendTimeoutMs;
     }
 
-    // ──────────────────────────────────────────────
-    //  פעולות צד לקוח (Client Side)
-    // ──────────────────────────────────────────────
+    public void SetTimeouts(int receiveTimeoutMs, int sendTimeoutMs)
+    {
+        if (_socket == null) return;
+        _socket.ReceiveTimeout = receiveTimeoutMs;
+        _socket.SendTimeout = sendTimeoutMs;
+    }
 
     /// <summary>
-    /// התחברות אל שרת מרוחק באמצעות כתובת IP / Hostname ומספר Port
+    /// פענוח כתובת IP או שם מארח (Hostname) דרך DNS.
+    /// </summary>
+    private static IPAddress ResolveHost(string host)
+    {
+        if (string.IsNullOrWhiteSpace(host) || host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            return IPAddress.Loopback;
+
+        if (IPAddress.TryParse(host.Trim(), out var parsedIp))
+            return parsedIp;
+
+        IPAddress[] addresses = Dns.GetHostAddresses(host.Trim());
+        IPAddress? ipv4 = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+        return ipv4 ?? addresses.FirstOrDefault()
+            ?? throw new SocketException((int)SocketError.HostNotFound);
+    }
+
+    /// <summary>
+    /// התחברות אל שרת מרוחק באמצעות Hostname / IP ומספר Port עם Timeout מוגדר.
     /// </summary>
     public bool Connect(string host, int port, int timeoutMs = 5000)
     {
@@ -49,7 +78,7 @@ public class MySocket : IDisposable
         {
             if (_socket == null) return false;
 
-            IPAddress ip = host == "localhost" ? IPAddress.Loopback : IPAddress.Parse(host);
+            IPAddress ip = ResolveHost(host);
             var endPoint = new IPEndPoint(ip, port);
 
             var asyncResult = _socket.BeginConnect(endPoint, null, null);
@@ -63,7 +92,7 @@ public class MySocket : IDisposable
             }
 
             _socket.EndConnect(asyncResult);
-            Console.WriteLine($"[MySocket] החיבור אל {host}:{port} בוצע בהצלחה!");
+            Console.WriteLine($"[MySocket] החיבור אל {host}:{port} בוצע בהצלחה.");
             return true;
         }
         catch (Exception ex)
@@ -73,12 +102,8 @@ public class MySocket : IDisposable
         }
     }
 
-    // ──────────────────────────────────────────────
-    //  פעולות צד שרת (Server Side)
-    // ──────────────────────────────────────────────
-
     /// <summary>
-    /// שיוך (Bind) של ה-Socket לכתובת מקומית ופורט
+    /// שיוך (Bind) של ה-Socket לכתובת מקומית ופורט.
     /// </summary>
     public bool Bind(string host, int port)
     {
@@ -86,9 +111,11 @@ public class MySocket : IDisposable
         {
             if (_socket == null) return false;
 
-            IPAddress ip = (host == "0.0.0.0" || host == "localhost") ? IPAddress.Any : IPAddress.Parse(host);
-            var endPoint = new IPEndPoint(ip, port);
-            _socket.Bind(endPoint);
+            IPAddress ip = (host == "0.0.0.0" || host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                ? IPAddress.Any
+                : ResolveHost(host);
+
+            _socket.Bind(new IPEndPoint(ip, port));
             Console.WriteLine($"[MySocket Server] שויך בהצלחה ל-{host}:{port}");
             return true;
         }
@@ -100,9 +127,9 @@ public class MySocket : IDisposable
     }
 
     /// <summary>
-    /// כניסה למצב האזנה לחיבורים נכנסים (Listen)
+    /// כניסה למצב האזנה לחיבורים נכנסים (Listen).
     /// </summary>
-    public bool Listen(int backlog = 5)
+    public bool Listen(int backlog = 20)
     {
         try
         {
@@ -120,7 +147,7 @@ public class MySocket : IDisposable
     }
 
     /// <summary>
-    /// קבלת חיבור נכנס מלקוח והחזרת מופע MySocket חדש עבורו
+    /// קבלת חיבור נכנס מלקוח והחזרת מופע MySocket חדש עבורו.
     /// </summary>
     public MySocket? Accept()
     {
@@ -129,8 +156,15 @@ public class MySocket : IDisposable
             if (_socket == null) return null;
 
             Socket clientSocket = _socket.Accept();
-            Console.WriteLine($"[MySocket Server] לקוח חדש התחבר מ-{clientSocket.RemoteEndPoint}");
             return new MySocket(clientSocket);
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.Interrupted || ex.SocketErrorCode == SocketError.OperationAborted)
+        {
+            return null;
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
         }
         catch (Exception ex)
         {
@@ -139,36 +173,31 @@ public class MySocket : IDisposable
         }
     }
 
-    // ──────────────────────────────────────────────
-    //  שכבת פרוטוקול: שליחה וקבלה מבוקרת (Framing)
-    // ──────────────────────────────────────────────
-
     /// <summary>
-    /// שליחת הודעה לפי פרוטוקול Length-Prefixed:
-    /// [ 4 בתים: אורך המידע (Big Endian) ] + [ תוכן המידע מקודד ב-UTF8 ]
-    /// פותר לחלוטין את בעיית Packet Fragmentation / Framing ב-TCP.
+    /// שליחת מסגרת בינארית לפי פרוטוקול Length-Prefixed:
+    /// [ 4 בתים: אורך המידע (Big Endian) ] + [ בתים של התוכן ]
     /// </summary>
-    public bool SendMessage(string message)
+    public bool SendFrame(byte[] payload)
     {
         try
         {
-            if (_socket == null || !_socket.Connected) return false;
+            if (_socket == null || !_socket.Connected || payload.Length == 0 || payload.Length > MaxMessageBytes)
+                return false;
 
-            byte[] dataBytes = Encoding.UTF8.GetBytes(message);
-            // המרת האורך ל-Network Byte Order (Big Endian)
-            byte[] lengthBytes = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(dataBytes.Length));
-
-            // יצירת חבילה שלמה: Header + Payload
-            byte[] packet = new byte[4 + dataBytes.Length];
+            byte[] lengthBytes = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(payload.Length));
+            byte[] packet = new byte[4 + payload.Length];
             Buffer.BlockCopy(lengthBytes, 0, packet, 0, 4);
-            Buffer.BlockCopy(dataBytes, 0, packet, 4, dataBytes.Length);
+            Buffer.BlockCopy(payload, 0, packet, 4, payload.Length);
 
-            int sent = 0;
-            while (sent < packet.Length)
+            lock (_sendLock)
             {
-                int n = _socket.Send(packet, sent, packet.Length - sent, SocketFlags.None);
-                if (n == 0) return false;
-                sent += n;
+                int sent = 0;
+                while (sent < packet.Length)
+                {
+                    int n = _socket.Send(packet, sent, packet.Length - sent, SocketFlags.None);
+                    if (n <= 0) return false;
+                    sent += n;
+                }
             }
 
             return true;
@@ -181,32 +210,28 @@ public class MySocket : IDisposable
     }
 
     /// <summary>
-    /// קבלת הודעה לפי הפרוטוקול:
-    /// 1. קריאת בדיוק 4 בתים של ה-Header
-    /// 2. חילוץ האורך המדויק של ההודעה
-    /// 3. קריאת כל בתי המידע בדיוק לפי האורך שחולץ
+    /// קבלת מסגרת בינארית שלמה כולל הגנה מחבילות חלקיות ומגבלת גודל.
     /// </summary>
-    public string? ReceiveMessage()
+    public byte[]? ReceiveFrame()
     {
         try
         {
             if (_socket == null) return null;
 
-            // שלב 1: קריאת 4 בתים של ה-Header
             byte[]? lengthBytes = ReceiveExact(4);
             if (lengthBytes == null || lengthBytes.Length < 4)
                 return null;
 
             int messageLength = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(lengthBytes, 0));
-            if (messageLength <= 0 || messageLength > 10 * 1024 * 1024) // הגנה עד 10MB
+            if (messageLength <= 0 || messageLength > MaxMessageBytes)
                 return null;
 
-            // שלב 2: קריאת תוכן ההודעה המלא
-            byte[]? dataBytes = ReceiveExact(messageLength);
-            if (dataBytes == null || dataBytes.Length < messageLength)
-                return null;
-
-            return Encoding.UTF8.GetString(dataBytes);
+            return ReceiveExact(messageLength);
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.TimedOut)
+        {
+            Console.WriteLine("[MySocket] תם זמן ההמתנה לקבלת מידע (ReceiveTimeout).");
+            return null;
         }
         catch (Exception ex)
         {
@@ -215,8 +240,20 @@ public class MySocket : IDisposable
         }
     }
 
+    public bool SendMessage(string message)
+    {
+        if (string.IsNullOrEmpty(message)) return false;
+        return SendFrame(Encoding.UTF8.GetBytes(message));
+    }
+
+    public string? ReceiveMessage()
+    {
+        byte[]? data = ReceiveFrame();
+        return data == null ? null : Encoding.UTF8.GetString(data);
+    }
+
     /// <summary>
-    /// קריאת בדיוק מספר בתים מבוקש מתוך ה-TCP Stream
+    /// קריאת בדיוק מספר בתים מבוקש מתוך ה-TCP Stream.
     /// </summary>
     private byte[]? ReceiveExact(int totalBytes)
     {
@@ -228,7 +265,7 @@ public class MySocket : IDisposable
         while (bytesRead < totalBytes)
         {
             int read = _socket.Receive(buffer, bytesRead, totalBytes - bytesRead, SocketFlags.None);
-            if (read == 0) // החיבור נסגר על ידי הצד השני
+            if (read == 0)
                 return null;
 
             bytesRead += read;
@@ -236,10 +273,6 @@ public class MySocket : IDisposable
 
         return buffer;
     }
-
-    // ──────────────────────────────────────────────
-    //  סגירה ושחרור משאבים
-    // ──────────────────────────────────────────────
 
     public void Close()
     {
@@ -253,7 +286,6 @@ public class MySocket : IDisposable
                 }
                 _socket.Close();
                 _socket = null;
-                Console.WriteLine("[MySocket] ה-Socket נסגר בהצלחה.");
             }
         }
         catch { }

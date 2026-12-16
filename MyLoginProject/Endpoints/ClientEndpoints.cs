@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Npgsql;
 using MyLoginProject.Data;
+using MyLoginProject.Sockets;
 
 namespace MyLoginProject.Endpoints;
 
@@ -50,22 +51,25 @@ public static class ClientEndpoints
 
     public static void MapSystemEndpoints(this WebApplication app)
     {
-        // סטטוס מערכתי אמיתי (DB + פורטים + סטטוס שרת הסוקטים)
-        app.MapGet("/api/system/status", async (HttpContext httpContext, DatabaseContext db) =>
+        // סטטוס מערכתי אמיתי (DB + פורטים + מצב חי של שרת הסוקטים)
+        app.MapGet("/api/system/status", async (HttpContext httpContext, DatabaseContext db, SocketServer socketServer) =>
         {
             bool dbConnected = await db.TestConnectionAsync();
             string webPort = httpContext.Request.Host.Port?.ToString() ?? "7261";
+            bool socketRunning = socketServer.IsRunning;
 
             return Results.Ok(new
             {
-                socketRunning = false,
-                socketStatus = "טרם הופעל (יופעל בשלב הסוקטים)",
-                protocol = "HTTP / HTTPS + SignalR (TCP Socket בהקמה)",
+                socketRunning = socketRunning,
+                socketStatus = socketRunning ? "פועל ומאזין (RSA + AES-GCM)" : "שרת הסוקטים כבוי",
+                protocol = "TCP Socket (4-Byte Framing + RSA-2048 + AES-256-GCM)",
                 dbType = "PostgreSQL",
                 dbConnected = dbConnected,
                 dbStatus = dbConnected ? "מחובר ותקין" : "שגיאת חיבור למסד",
                 listenPort = webPort,
-                socketPort = (int?)null
+                socketPort = socketServer.Port,
+                activeSocketClients = socketServer.ActiveClientsCount,
+                totalSocketMessages = socketServer.TotalMessagesProcessed
             });
         }).RequireAuthorization();
     }

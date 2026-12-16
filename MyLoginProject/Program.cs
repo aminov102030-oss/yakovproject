@@ -7,6 +7,7 @@ using MyLoginProject.Data;
 using MyLoginProject.Endpoints;
 using MyLoginProject.Hubs;
 using MyLoginProject.Services;
+using MyLoginProject.Sockets;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -163,8 +164,14 @@ dbContext.Initialize();
 
 builder.Services.AddSingleton(dbContext);
 builder.Services.AddSingleton<AuthService>();
+builder.Services.AddSingleton<SocketServer>();
 
 var app = builder.Build();
+
+// הפעלת שרת הסוקטים המקבילי (TCP + Threads + RSA/AES-GCM) ועצירה מסודרת בכיבוי
+var socketServer = app.Services.GetRequiredService<SocketServer>();
+socketServer.Start();
+app.Lifetime.ApplicationStopping.Register(() => socketServer.Stop());
 
 // 7. הגדרת Middlewares לפי סדר אבטחה תקין
 if (!app.Environment.IsDevelopment())

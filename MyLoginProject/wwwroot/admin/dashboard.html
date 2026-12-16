@@ -714,8 +714,9 @@
                     { label: '🔹 סוג מסד נתונים: ', value: data.dbType },
                     { label: '🔹 חיבור מסד נתונים: ', value: data.dbStatus, color: data.dbConnected ? '#10b981' : '#ef4444' },
                     { label: '🔹 פרוטוקול תקשורת: ', value: data.protocol },
-                    { label: '🔹 שרת סוקטים: ', value: data.socketStatus, color: data.socketRunning ? '#10b981' : '#ef4444' },
-                    { label: '🔹 פורט האזנה ווב: ', value: data.listenPort }
+                    { label: '🔹 שרת סוקטים (TCP): ', value: data.socketStatus, color: data.socketRunning ? '#10b981' : '#ef4444' },
+                    { label: '🔹 פורט ווב / פורט סוקט: ', value: `Web ${data.listenPort} | TCP ${data.socketPort ?? 9000}` },
+                    { label: '🔹 לקוחות סוקט מחוברים כעת: ', value: `${data.activeSocketClients ?? 0} (סה״כ הודעות: ${data.totalSocketMessages ?? 0})` }
                 ];
 
                 rows.forEach(item => {

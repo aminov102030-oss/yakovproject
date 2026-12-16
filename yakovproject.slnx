@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MyLoginProject/MyLoginProject.csproj" />
+  <Project Path="OsiNetworkCore/OsiNetworkCore.csproj" />
+  <Project Path="OsiSocketClient/OsiSocketClient.csproj" />
+</Solution>

@@ -1,0 +1,114 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace OsiSocketClient;
+
+public sealed class MainForm : Form
+{
+    private readonly SocketClientService _client = new();
+
+    private readonly TextBox _txtHost = new() { Text = "localhost", Width = 140 };
+    private readonly TextBox _txtPort = new() { Text = "9000", Width = 70 };
+    private readonly Button _btnConnect = new() { Text = "התחבר מוצפן", Width = 120, BackColor = Color.FromArgb(79, 70, 229), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+    private readonly Button _btnDisconnect = new() { Text = "התנתק", Width = 90, Enabled = false };
+    private readonly Label _lblStatus = new() { Text = "● מנותק", ForeColor = Color.Crimson, AutoSize = true, Font = new Font("Segoe UI", 10, FontStyle.Bold) };
+
+    private readonly TextBox _txtEmail = new() { PlaceholderText = "אימייל משתמש", Width = 210 };
+    private readonly TextBox _txtPassword = new() { PlaceholderText = "סיסמה", Width = 160, UseSystemPasswordChar = true };
+    private readonly Button _btnLogin = new() { Text = "הזדהה (LOGIN)", Width = 120, Enabled = false };
+
+    private readonly TextBox _txtData = new() { Text = "Hello OSI Layers!", Width = 280 };
+    private readonly Button _btnPing = new() { Text = "PING", Width = 80, Enabled = false };
+    private readonly Button _btnStartSim = new() { Text = "START_SIM", Width = 100, Enabled = false };
+    private readonly Button _btnSendPacket = new() { Text = "SEND_PACKET", Width = 120, Enabled = false, BackColor = Color.FromArgb(16, 185, 129), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+
+    private readonly ListBox _logList = new() { Dock = DockStyle.Fill, Font = new Font("Consolas", 9.5f), RightToLeft = RightToLeft.No };
+
+    public MainForm()
+    {
+        Text = "OSI Simulator - לקוח סוקטים TCP מוצפן (RSA + AES-GCM)";
+        Width = 760;
+        Height = 560;
+        RightToLeft = RightToLeft.Yes;
+        RightToLeftLayout = true;
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = new Font("Segoe UI", 9.5f);
+
+        var topPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 150, Padding = new Padding(12), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+
+        var rowConn = new FlowLayoutPanel { Width = 710, Height = 40 };
+        rowConn.Controls.AddRange(new Control[]
+        {
+            new Label { Text = "שרת:", AutoSize = true, Margin = new Padding(4, 8, 4, 0) },
+            _txtHost,
+            new Label { Text = "פורט:", AutoSize = true, Margin = new Padding(8, 8, 4, 0) },
+            _txtPort,
+            _btnConnect,
+            _btnDisconnect,
+            _lblStatus
+        });
+
+        var rowAuth = new FlowLayoutPanel { Width = 710, Height = 40 };
+        rowAuth.Controls.AddRange(new Control[]
+        {
+            new Label { Text = "הזדהות:", AutoSize = true, Margin = new Padding(4, 8, 4, 0) },
+            _txtEmail,
+            _txtPassword,
+            _btnLogin
+        });
+
+        var rowPacket = new FlowLayoutPanel { Width = 710, Height = 40 };
+        rowPacket.Controls.AddRange(new Control[]
+        {
+            new Label { Text = "מידע:", AutoSize = true, Margin = new Padding(4, 8, 4, 0) },
+            _txtData,
+            _btnPing,
+            _btnStartSim,
+            _btnSendPacket
+        });
+
+        topPanel.Controls.AddRange(new Control[] { rowConn, rowAuth, rowPacket });
+        Controls.Add(_logList);
+        Controls.Add(topPanel);
+
+        _btnConnect.Click += (_, _) =>
+        {
+            if (int.TryParse(_txtPort.Text, out int port))
+                _client.Connect(_txtHost.Text.Trim(), port);
+        };
+        _btnDisconnect.Click += (_, _) => _client.Disconnect();
+        _btnLogin.Click += (_, _) => _client.SendLogin(_txtEmail.Text, _txtPassword.Text);
+        _btnPing.Click += (_, _) => _client.SendPing();
+        _btnStartSim.Click += (_, _) => _client.SendStartSim(_txtData.Text);
+        _btnSendPacket.Click += (_, _) => _client.SendPacket(_txtData.Text);
+
+        _client.OnLog += line =>
+        {
+            if (IsDisposed) return;
+            BeginInvoke(() =>
+            {
+                _logList.Items.Add(line);
+                _logList.TopIndex = Math.Max(0, _logList.Items.Count - 1);
+            });
+        };
+
+        _client.OnConnectionChanged += connected =>
+        {
+            if (IsDisposed) return;
+            BeginInvoke(() =>
+            {
+                _btnConnect.Enabled = !connected;
+                _btnDisconnect.Enabled = connected;
+                _btnLogin.Enabled = connected;
+                _btnPing.Enabled = connected;
+                _btnStartSim.Enabled = connected;
+                _btnSendPacket.Enabled = connected;
+                _lblStatus.Text = connected ? "● מחובר מוצפן (RSA + AES-GCM)" : "● מנותק";
+                _lblStatus.ForeColor = connected ? Color.ForestGreen : Color.Crimson;
+            });
+        };
+
+        FormClosing += (_, _) => _client.Dispose();
+    }
+}
