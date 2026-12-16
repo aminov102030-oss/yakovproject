@@ -1,24 +1,35 @@
 using System;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace OsiNetworkCore;
 
 /// <summary>
-/// ערוץ תקשורת מוצפן מעל MySocket:
-/// 1. החלפת מפתח סימטרי באמצעות RSA-2048 (OAEP SHA-256).
-/// 2. הצפנת כל הודעה באמצעות AES-256-GCM (כולל Nonce אקראי ו-Tag אימות).
+/// ערוץ תקשורת מוצפן ומאומת זהות מעל MySocket:
+/// 1. אימות זהות השרת (Server Identity Pinning): השרת חותם דיגיטלית (RSA-PSS SHA-256) על האתגר (Nonce)
+///    ששלח הלקוח, והלקוח מאמת הן את טביעת האצבע (SHA-256) של המפתח הציבורי והן את החתימה נגד MITM.
+/// 2. החלפת מפתח סימטרי מאובטחת באמצעות RSA-2048 (OAEP SHA-256) קשורה ל-Nonce של הסשן.
+/// 3. הצפנת כל הודעה באמצעות AES-256-GCM (12B Nonce + 16B Auth Tag + AAD).
 /// </summary>
 public sealed class EncryptedChannel : IDisposable
 {
     private const int AesKeySizeBytes = 32; // 256-bit AES
     private const int NonceSizeBytes = 12;  // 96-bit GCM nonce
     private const int TagSizeBytes = 16;    // 128-bit GCM auth tag
+    private const int HandshakeNonceBytes = 32;
+    private static readonly byte[] GcmAssociatedData = Encoding.ASCII.GetBytes("OSI-AES-GCM-v2");
 
     private readonly MySocket _socket;
     private readonly byte[] _aesKey;
     private readonly object _sendLock = new();
     private bool _disposed;
+
+    public static string IdentityDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OsiSimulator");
+
+    public static string DefaultServerKeyPath => Path.Combine(IdentityDirectory, "server_identity.pem");
+    public static string DefaultFingerprintPath => Path.Combine(IdentityDirectory, "server_fingerprint.txt");
 
     private EncryptedChannel(MySocket socket, byte[] aesKey)
     {
@@ -26,45 +37,137 @@ public sealed class EncryptedChannel : IDisposable
         _aesKey = aesKey;
     }
 
+    public static string ComputePublicKeyFingerprint(RSA rsa)
+    {
+        return ComputePublicKeyFingerprint(rsa.ExportSubjectPublicKeyInfo());
+    }
+
+    public static string ComputePublicKeyFingerprint(byte[] subjectPublicKeyInfoDer)
+    {
+        return Convert.ToHexString(SHA256.HashData(subjectPublicKeyInfoDer));
+    }
+
+    public static string? TryLoadDefaultExpectedFingerprint()
+    {
+        try
+        {
+            if (!File.Exists(DefaultFingerprintPath))
+                return null;
+            string fp = File.ReadAllText(DefaultFingerprintPath).Trim();
+            return string.IsNullOrWhiteSpace(fp) ? null : fp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>
-    /// לחיצת יד בצד השרת: שליחת מפתח RSA ציבורי וקבלת מפתח AES-256 מוצפן מהלקוח.
+    /// לחיצת יד בצד השרת:
+    /// 1. קבלת אתגר (Client Nonce) מהלקוח.
+    /// 2. שליחת מפתח ציבורי + חתימת RSA-PSS על (ClientNonce || PublicKey).
+    /// 3. פענוח מפתח AES-256 ואימות התאמת ClientNonce.
     /// </summary>
     public static EncryptedChannel PerformServerHandshake(MySocket clientSocket, RSA serverRsa)
     {
-        byte[] publicKeyDer = serverRsa.ExportSubjectPublicKeyInfo();
-        if (!clientSocket.SendFrame(publicKeyDer))
-            throw new IOException("שליחת מפתח RSA הציבורי ללקוח נכשלה.");
+        byte[]? clientNonce = clientSocket.ReceiveFrame();
+        if (clientNonce == null || clientNonce.Length != HandshakeNonceBytes)
+            throw new IOException("לא התקבל אתגר תקין (Client Nonce) מהלקוח.");
 
-        byte[]? encryptedAesKey = clientSocket.ReceiveFrame();
-        if (encryptedAesKey == null || encryptedAesKey.Length == 0)
+        byte[] publicKeyDer = serverRsa.ExportSubjectPublicKeyInfo();
+        byte[] signedPayload = new byte[clientNonce.Length + publicKeyDer.Length];
+        Buffer.BlockCopy(clientNonce, 0, signedPayload, 0, clientNonce.Length);
+        Buffer.BlockCopy(publicKeyDer, 0, signedPayload, clientNonce.Length, publicKeyDer.Length);
+
+        byte[] signature = serverRsa.SignData(signedPayload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+
+        if (!clientSocket.SendFrame(publicKeyDer) || !clientSocket.SendFrame(signature))
+            throw new IOException("שליחת המפתח הציבורי והחתימה ללקוח נכשלה.");
+
+        byte[]? encryptedKeyPayload = clientSocket.ReceiveFrame();
+        if (encryptedKeyPayload == null || encryptedKeyPayload.Length == 0)
             throw new IOException("הלקוח התנתק לפני השלמת החלפת המפתחות.");
 
-        byte[] aesKey = serverRsa.Decrypt(encryptedAesKey, RSAEncryptionPadding.OaepSHA256);
-        if (aesKey.Length != AesKeySizeBytes)
-            throw new CryptographicException("אורך מפתח AES שהתקבל אינו תקין.");
+        byte[] decryptedPayload = serverRsa.Decrypt(encryptedKeyPayload, RSAEncryptionPadding.OaepSHA256);
+        if (decryptedPayload.Length != AesKeySizeBytes + HandshakeNonceBytes)
+            throw new CryptographicException("אורך חבילת המפתח שהתקבלה אינו תקין.");
+
+        byte[] aesKey = new byte[AesKeySizeBytes];
+        byte[] echoedNonce = new byte[HandshakeNonceBytes];
+        Buffer.BlockCopy(decryptedPayload, 0, aesKey, 0, AesKeySizeBytes);
+        Buffer.BlockCopy(decryptedPayload, AesKeySizeBytes, echoedNonce, 0, HandshakeNonceBytes);
+        CryptographicOperations.ZeroMemory(decryptedPayload);
+
+        if (!CryptographicOperations.FixedTimeEquals(clientNonce, echoedNonce))
+        {
+            CryptographicOperations.ZeroMemory(aesKey);
+            throw new CryptographicException("אימות Nonce בהחלפת המפתחות נכשל.");
+        }
 
         return new EncryptedChannel(clientSocket, aesKey);
     }
 
     /// <summary>
-    /// לחיצת יד בצד הלקוח: קבלת מפתח RSA ציבורי מהשרת, יצירת מפתח AES-256 אקראי ושליחתו מוצפן.
+    /// לחיצת יד מאומתת בצד הלקוח:
+    /// 1. שליחת אתגר אקראי (Client Nonce).
+    /// 2. קבלת מפתח ציבורי וחתימה, אימות Pinning מול טביעת האצבע הצפויה של השרת ואימות חתימת RSA-PSS.
+    /// 3. יצירת מפתח AES-256 ושליחת (AESKey || ClientNonce) מוצפן במפתח המאומת של השרת.
     /// </summary>
-    public static EncryptedChannel PerformClientHandshake(MySocket socket)
+    public static EncryptedChannel PerformClientHandshake(MySocket socket, string expectedServerFingerprint)
     {
-        byte[]? serverPublicKeyDer = socket.ReceiveFrame();
-        if (serverPublicKeyDer == null || serverPublicKeyDer.Length == 0)
-            throw new IOException("לא התקבל מפתח ציבורי מהשרת.");
+        if (string.IsNullOrWhiteSpace(expectedServerFingerprint))
+            throw new CryptographicException("לא הוגדרה טביעת אצבע מאומתת של השרת (Server Fingerprint Pinning).");
 
+        string normalizedExpected = expectedServerFingerprint.Trim().Replace(":", "").Replace("-", "").ToUpperInvariant();
+        if (normalizedExpected.Length != 64)
+            throw new CryptographicException("פורמט טביעת האצבע של השרת אינו תקין (נדרש SHA-256 באורך 64 תווים).");
+
+        byte[] clientNonce = RandomNumberGenerator.GetBytes(HandshakeNonceBytes);
+        if (!socket.SendFrame(clientNonce))
+            throw new IOException("שליחת אתגר הלקוח נכשלה.");
+
+        byte[]? serverPublicKeyDer = socket.ReceiveFrame();
+        byte[]? signature = socket.ReceiveFrame();
+        if (serverPublicKeyDer == null || serverPublicKeyDer.Length == 0 || signature == null || signature.Length == 0)
+            throw new IOException("לא התקבלו פרטי זהות מלאים מהשרת.");
+
+        // 1. אימות Pinning של טביעת האצבע הציבורית של השרת נגד MITM
+        string actualFingerprint = ComputePublicKeyFingerprint(serverPublicKeyDer);
+        byte[] expectedBytes = Encoding.ASCII.GetBytes(normalizedExpected);
+        byte[] actualBytes = Encoding.ASCII.GetBytes(actualFingerprint);
+        if (!CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes))
+        {
+            throw new CryptographicException(
+                $"אימות זהות השרת נכשל (חשד להתחזות MITM): טביעת האצבע של השרת ({actualFingerprint[..12]}...) אינה תואמת לצפויה ({normalizedExpected[..12]}...).");
+        }
+
+        // 2. ייבוא המפתח ואימות חתימת ה-RSA-PSS על האתגר של הלקוח (הוכחת בעלות על המפתח הפרטי)
         using var serverPublicRsa = RSA.Create();
         serverPublicRsa.ImportSubjectPublicKeyInfo(serverPublicKeyDer, out _);
         if (serverPublicRsa.KeySize < 2048)
             throw new CryptographicException("מפתח ה-RSA של השרת חלש מדי.");
 
-        byte[] aesKey = RandomNumberGenerator.GetBytes(AesKeySizeBytes);
-        byte[] encryptedAesKey = serverPublicRsa.Encrypt(aesKey, RSAEncryptionPadding.OaepSHA256);
+        byte[] signedPayload = new byte[clientNonce.Length + serverPublicKeyDer.Length];
+        Buffer.BlockCopy(clientNonce, 0, signedPayload, 0, clientNonce.Length);
+        Buffer.BlockCopy(serverPublicKeyDer, 0, signedPayload, clientNonce.Length, serverPublicKeyDer.Length);
 
-        if (!socket.SendFrame(encryptedAesKey))
+        if (!serverPublicRsa.VerifyData(signedPayload, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
+            throw new CryptographicException("אימות זהות השרת נכשל: חתימת ה-RSA על אתגר החיבור אינה תקינה.");
+
+        // 3. הצפנת מפתח סשן AES-256 + ClientNonce ושליחה לשרת
+        byte[] aesKey = RandomNumberGenerator.GetBytes(AesKeySizeBytes);
+        byte[] keyPayload = new byte[AesKeySizeBytes + HandshakeNonceBytes];
+        Buffer.BlockCopy(aesKey, 0, keyPayload, 0, AesKeySizeBytes);
+        Buffer.BlockCopy(clientNonce, 0, keyPayload, AesKeySizeBytes, HandshakeNonceBytes);
+
+        byte[] encryptedKeyPayload = serverPublicRsa.Encrypt(keyPayload, RSAEncryptionPadding.OaepSHA256);
+        CryptographicOperations.ZeroMemory(keyPayload);
+
+        if (!socket.SendFrame(encryptedKeyPayload))
+        {
+            CryptographicOperations.ZeroMemory(aesKey);
             throw new IOException("שליחת מפתח ה-AES המוצפן נכשלה.");
+        }
 
         return new EncryptedChannel(socket, aesKey);
     }
@@ -84,7 +187,7 @@ public sealed class EncryptedChannel : IDisposable
 
         using (var aes = new AesGcm(_aesKey, TagSizeBytes))
         {
-            aes.Encrypt(nonce, plainBytes, cipher, tag);
+            aes.Encrypt(nonce, plainBytes, cipher, tag, GcmAssociatedData);
         }
 
         byte[] frame = new byte[NonceSizeBytes + TagSizeBytes + cipher.Length];
@@ -99,7 +202,7 @@ public sealed class EncryptedChannel : IDisposable
     }
 
     /// <summary>
-    /// קבלת מסגרת מוצפנת, אימות תקינותה (Tag) ופענוחה.
+    /// קבלת מסגרת מוצפנת, אימות תקינותה (Tag + AAD) ופענוחה.
     /// </summary>
     public string? ReceiveEncrypted()
     {
@@ -117,7 +220,7 @@ public sealed class EncryptedChannel : IDisposable
         byte[] plain = new byte[cipher.Length];
         using (var aes = new AesGcm(_aesKey, TagSizeBytes))
         {
-            aes.Decrypt(nonce, cipher, tag, plain);
+            aes.Decrypt(nonce, cipher, tag, plain, GcmAssociatedData);
         }
 
         return Encoding.UTF8.GetString(plain);

@@ -42,12 +42,46 @@ public sealed class SocketServer : IDisposable
         }
     }
 
+    public string ServerFingerprint { get; }
+
     public SocketServer(IConfiguration config, DatabaseContext db, AuthService auth)
     {
         _port = int.TryParse(config["SocketPort"], out int p) ? p : 9000;
         _db = db;
         _auth = auth;
-        _serverRsa = RSA.Create(2048);
+        _serverRsa = LoadOrCreateServerIdentity(config);
+        ServerFingerprint = EncryptedChannel.ComputePublicKeyFingerprint(_serverRsa);
+        PublishServerFingerprint(ServerFingerprint);
+    }
+
+    private static RSA LoadOrCreateServerIdentity(IConfiguration config)
+    {
+        string? pemFromConfig = config["SocketServerPrivateKeyPem"];
+        if (!string.IsNullOrWhiteSpace(pemFromConfig))
+        {
+            var rsaFromConfig = RSA.Create();
+            rsaFromConfig.ImportFromPem(pemFromConfig);
+            return rsaFromConfig;
+        }
+
+        Directory.CreateDirectory(EncryptedChannel.IdentityDirectory);
+        string keyPath = EncryptedChannel.DefaultServerKeyPath;
+        if (File.Exists(keyPath))
+        {
+            var rsaExisting = RSA.Create();
+            rsaExisting.ImportFromPem(File.ReadAllText(keyPath));
+            return rsaExisting;
+        }
+
+        var rsaNew = RSA.Create(2048);
+        File.WriteAllText(keyPath, rsaNew.ExportPkcs8PrivateKeyPem());
+        return rsaNew;
+    }
+
+    private static void PublishServerFingerprint(string fingerprint)
+    {
+        Directory.CreateDirectory(EncryptedChannel.IdentityDirectory);
+        File.WriteAllText(EncryptedChannel.DefaultFingerprintPath, fingerprint);
     }
 
     public void Start()
@@ -79,6 +113,7 @@ public sealed class SocketServer : IDisposable
         };
         _acceptThread.Start();
         Console.WriteLine($"[SocketServer] מאזין לחיבורי TCP מוצפנים (RSA + AES-GCM) בפורט {_port}.");
+        Console.WriteLine($"[SocketServer] טביעת אצבע מאומתת (SHA-256 Pin): {ServerFingerprint}");
     }
 
     private void AcceptLoop()

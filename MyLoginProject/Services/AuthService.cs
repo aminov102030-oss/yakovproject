@@ -65,16 +65,11 @@ public class AuthService
     }
 
     /// <summary>
-    /// השוואת מחרוזות בזמן קבוע למניעת Timing Attacks על קודי אימות.
+    /// יצירת טוקן חד-פעמי מאובטח (256-bit) להשלמת איפוס סיסמה.
     /// </summary>
-    public bool FixedTimeCodeEquals(string? storedCode, string? providedCode)
+    public string GenerateResetToken()
     {
-        if (string.IsNullOrEmpty(storedCode) || string.IsNullOrEmpty(providedCode))
-            return false;
-
-        byte[] a = Encoding.UTF8.GetBytes(storedCode.Trim());
-        byte[] b = Encoding.UTF8.GetBytes(providedCode.Trim());
-        return CryptographicOperations.FixedTimeEquals(a, b);
+        return Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     }
 
     public bool IsValidEmail(string? email)
@@ -104,38 +99,39 @@ public class AuthService
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// תיעוד ניסיון כושל ונעילת החשבון ל-15 דקות לאחר 5 כישלונות (משותף ל-Web ול-Socket).
+    /// קידום אטומי של מונה ניסיונות כושלים במסד הנתונים (מניעת Race Condition בבקשות מקבילות)
+    /// ונעילת החשבון ל-15 דקות לאחר 5 כישלונות.
     /// </summary>
-    public async Task RecordFailedAttemptAsync(NpgsqlConnection connection, int userId, int currentAttempts, bool invalidateCode)
+    public async Task<bool> RecordFailedAttemptAtomicAsync(NpgsqlConnection connection, int userId, bool invalidateCode)
     {
-        using var cmd = BuildRecordFailureCommand(connection, userId, currentAttempts, invalidateCode);
-        await cmd.ExecuteNonQueryAsync();
+        using var cmd = BuildAtomicRecordFailureCommand(connection, userId, invalidateCode);
+        var result = await cmd.ExecuteScalarAsync();
+        return result is true;
     }
 
-    public void RecordFailedAttempt(NpgsqlConnection connection, int userId, int currentAttempts, bool invalidateCode)
+    public bool RecordFailedAttemptAtomic(NpgsqlConnection connection, int userId, bool invalidateCode)
     {
-        using var cmd = BuildRecordFailureCommand(connection, userId, currentAttempts, invalidateCode);
-        cmd.ExecuteNonQuery();
+        using var cmd = BuildAtomicRecordFailureCommand(connection, userId, invalidateCode);
+        var result = cmd.ExecuteScalar();
+        return result is true;
     }
 
-    private static NpgsqlCommand BuildRecordFailureCommand(NpgsqlConnection connection, int userId, int currentAttempts, bool invalidateCode)
+    private static NpgsqlCommand BuildAtomicRecordFailureCommand(NpgsqlConnection connection, int userId, bool invalidateCode)
     {
-        int nextAttempts = currentAttempts + 1;
-        bool shouldLock = nextAttempts >= MaxFailedAttempts;
-
         var cmd = connection.CreateCommand();
-        if (shouldLock)
-        {
-            cmd.CommandText = invalidateCode
-                ? @"UPDATE Users SET FailedAttempts = 0, LockedUntil = @lockedUntil, VerificationCode = NULL, CodeExpiresAt = NULL WHERE Id = @id;"
-                : @"UPDATE Users SET FailedAttempts = 0, LockedUntil = @lockedUntil WHERE Id = @id;";
-            cmd.Parameters.AddWithValue("@lockedUntil", DateTimeOffset.UtcNow.Add(LockoutDuration));
-        }
-        else
-        {
-            cmd.CommandText = "UPDATE Users SET FailedAttempts = @attempts WHERE Id = @id;";
-            cmd.Parameters.AddWithValue("@attempts", nextAttempts);
-        }
+        cmd.CommandText = @"
+            UPDATE Users
+            SET FailedAttempts = CASE WHEN FailedAttempts + 1 >= @maxAttempts THEN 0 ELSE FailedAttempts + 1 END,
+                LockedUntil = CASE WHEN FailedAttempts + 1 >= @maxAttempts THEN @lockedUntil ELSE LockedUntil END,
+                VerificationCode = CASE WHEN @invalidateCode = TRUE AND FailedAttempts + 1 >= @maxAttempts THEN NULL ELSE VerificationCode END,
+                CodePurpose = CASE WHEN @invalidateCode = TRUE AND FailedAttempts + 1 >= @maxAttempts THEN NULL ELSE CodePurpose END,
+                CodeExpiresAt = CASE WHEN @invalidateCode = TRUE AND FailedAttempts + 1 >= @maxAttempts THEN NULL ELSE CodeExpiresAt END
+            WHERE Id = @id AND (LockedUntil IS NULL OR LockedUntil <= NOW())
+            RETURNING (LockedUntil IS NOT NULL AND LockedUntil > NOW());
+        ";
+        cmd.Parameters.AddWithValue("@maxAttempts", MaxFailedAttempts);
+        cmd.Parameters.AddWithValue("@lockedUntil", DateTimeOffset.UtcNow.Add(LockoutDuration));
+        cmd.Parameters.AddWithValue("@invalidateCode", invalidateCode);
         cmd.Parameters.AddWithValue("@id", userId);
         return cmd;
     }

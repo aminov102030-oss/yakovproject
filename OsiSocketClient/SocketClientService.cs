@@ -20,11 +20,21 @@ public sealed class SocketClientService : IDisposable
     public event Action<string>? OnLog;
     public event Action<bool>? OnConnectionChanged;
 
-    public bool Connect(string host, int port)
+    public bool Connect(string host, int port, string? expectedFingerprint = null)
     {
         if (string.IsNullOrWhiteSpace(host) || port < 1 || port > 65535)
         {
             Log("כתובת שרת או פורט אינם תקינים (טווח פורט תקין: 1-65535).");
+            return false;
+        }
+
+        string? fingerprint = string.IsNullOrWhiteSpace(expectedFingerprint)
+            ? EncryptedChannel.TryLoadDefaultExpectedFingerprint()
+            : expectedFingerprint.Trim();
+
+        if (string.IsNullOrWhiteSpace(fingerprint))
+        {
+            Log("שגיאת אבטחה: לא הוגדרה טביעת אצבע מאומתת (SHA-256) של השרת – החיבור נדחה.");
             return false;
         }
 
@@ -42,11 +52,11 @@ public sealed class SocketClientService : IDisposable
                 return false;
             }
 
-            Log("מבצע לחיצת יד מוצפנת (RSA-2048 Key Exchange -> AES-256-GCM)...");
-            _channel = EncryptedChannel.PerformClientHandshake(_socket);
+            Log("מאמת זהות שרת (Pinning + RSA-PSS Signature) ומקים ערוץ AES-256-GCM...");
+            _channel = EncryptedChannel.PerformClientHandshake(_socket, fingerprint);
             _connected = true;
             OnConnectionChanged?.Invoke(true);
-            Log("ערוץ מוצפן הוקם בהצלחה (AES-256-GCM מאומת)!");
+            Log("זהות השרת אומתה! ערוץ מוצפן הוקם בהצלחה (AES-256-GCM מאומת).");
 
             _receiveThread = new Thread(ReceiveLoop)
             {

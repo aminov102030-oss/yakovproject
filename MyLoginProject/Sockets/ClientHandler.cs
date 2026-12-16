@@ -236,7 +236,7 @@ public sealed class ClientHandler : IDisposable
 
             var cmd = connection.CreateCommand();
             cmd.CommandText = @"
-                SELECT Id, Fullname, Password, IsVerified, Role, FailedAttempts, LockedUntil
+                SELECT Id, Fullname, Password, IsVerified, Role, LockedUntil
                 FROM Users WHERE LOWER(TRIM(Email)) = @email;
             ";
             cmd.Parameters.AddWithValue("@email", email);
@@ -246,7 +246,6 @@ public sealed class ClientHandler : IDisposable
             string hash = "";
             bool isVerified = false;
             string role = "User";
-            int failedAttempts = 0;
             DateTimeOffset? lockedUntil = null;
             bool found = false;
 
@@ -260,8 +259,7 @@ public sealed class ClientHandler : IDisposable
                     hash = reader.IsDBNull(2) ? "" : reader.GetString(2);
                     isVerified = !reader.IsDBNull(3) && reader.GetBoolean(3);
                     role = reader.IsDBNull(4) ? "User" : reader.GetString(4);
-                    failedAttempts = reader.IsDBNull(5) ? 0 : reader.GetInt32(5);
-                    lockedUntil = reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6);
+                    lockedUntil = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5);
                 }
             }
 
@@ -279,8 +277,10 @@ public sealed class ClientHandler : IDisposable
 
             if (!_auth.VerifyPassword(password, hash))
             {
-                _auth.RecordFailedAttempt(connection, userId, failedAttempts, invalidateCode: false);
-                SendSafe(SocketMessage.CreateError("AUTH_FAILED", "אימייל או סיסמה שגויים."));
+                bool lockedNow = _auth.RecordFailedAttemptAtomic(connection, userId, invalidateCode: false);
+                SendSafe(SocketMessage.CreateError(
+                    lockedNow ? "ACCOUNT_LOCKED" : "AUTH_FAILED",
+                    lockedNow ? "החשבון ננעל ל-15 דקות עקב ריבוי ניסיונות כושלים." : "אימייל או סיסמה שגויים."));
                 return;
             }
 

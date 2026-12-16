@@ -8,9 +8,10 @@ public sealed class MainForm : Form
 {
     private readonly SocketClientService _client = new();
 
-    private readonly TextBox _txtHost = new() { Text = "localhost", Width = 140 };
-    private readonly TextBox _txtPort = new() { Text = "9000", Width = 70 };
-    private readonly Button _btnConnect = new() { Text = "התחבר מוצפן", Width = 120, BackColor = Color.FromArgb(79, 70, 229), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+    private readonly TextBox _txtHost = new() { Text = "localhost", Width = 120 };
+    private readonly TextBox _txtPort = new() { Text = "9000", Width = 60 };
+    private readonly TextBox _txtFingerprint = new() { PlaceholderText = "טביעת אצבע SHA-256 של השרת", Width = 470, Font = new Font("Consolas", 8.5f) };
+    private readonly Button _btnConnect = new() { Text = "התחבר מאומת", Width = 120, BackColor = Color.FromArgb(79, 70, 229), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
     private readonly Button _btnDisconnect = new() { Text = "התנתק", Width = 90, Enabled = false };
     private readonly Label _lblStatus = new() { Text = "● מנותק", ForeColor = Color.Crimson, AutoSize = true, Font = new Font("Segoe UI", 10, FontStyle.Bold) };
 
@@ -35,7 +36,9 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.5f);
 
-        var topPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 150, Padding = new Padding(12), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        var topPanel = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 190, Padding = new Padding(12), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+
+        _txtFingerprint.Text = OsiNetworkCore.EncryptedChannel.TryLoadDefaultExpectedFingerprint() ?? "";
 
         var rowConn = new FlowLayoutPanel { Width = 760, Height = 40, WrapContents = false };
         rowConn.Controls.AddRange(new Control[]
@@ -47,6 +50,13 @@ public sealed class MainForm : Form
             _btnConnect,
             _btnDisconnect,
             _lblStatus
+        });
+
+        var rowPin = new FlowLayoutPanel { Width = 760, Height = 40, WrapContents = false };
+        rowPin.Controls.AddRange(new Control[]
+        {
+            new Label { Text = "זהות שרת (SHA-256):", AutoSize = true, Margin = new Padding(4, 8, 4, 0) },
+            _txtFingerprint
         });
 
         var rowAuth = new FlowLayoutPanel { Width = 760, Height = 40, WrapContents = false };
@@ -68,7 +78,7 @@ public sealed class MainForm : Form
             _btnSendPacket
         });
 
-        topPanel.Controls.AddRange(new Control[] { rowConn, rowAuth, rowPacket });
+        topPanel.Controls.AddRange(new Control[] { rowConn, rowPin, rowAuth, rowPacket });
         Controls.Add(_logList);
         Controls.Add(topPanel);
 
@@ -81,13 +91,14 @@ public sealed class MainForm : Form
             }
 
             string host = _txtHost.Text.Trim();
+            string fingerprint = _txtFingerprint.Text.Trim();
             _btnConnect.Enabled = false;
-            _lblStatus.Text = "● מתחבר...";
+            _lblStatus.Text = "● מאמת ומתחבר...";
             _lblStatus.ForeColor = Color.DarkOrange;
 
             var connectThread = new System.Threading.Thread(() =>
             {
-                bool ok = _client.Connect(host, port);
+                bool ok = _client.Connect(host, port, fingerprint);
                 if (!ok)
                 {
                     RunOnUi(() =>

@@ -10,6 +10,10 @@ namespace MyLoginProject.Endpoints;
 
 public static class AuthEndpoints
 {
+    private const string PurposeRegister = "REGISTER";
+    private const string PurposeResetPassword = "RESET_PASSWORD";
+    private const string PurposeResetConfirmed = "RESET_CONFIRMED";
+
     private static readonly TimeSpan CodeValidity = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
 
@@ -61,16 +65,19 @@ public static class AuthEndpoints
 
                 var upsertCmd = connection.CreateCommand();
                 upsertCmd.CommandText = @"
-                    INSERT INTO Users (Fullname, Email, Password, IsVerified, VerificationCode, Role, FailedAttempts, LockedUntil, CodeExpiresAt, LastCodeSentAt) 
-                    VALUES (@fullname, @email, @password, FALSE, @code, 'User', 0, NULL, @expiresAt, NULL)
+                    INSERT INTO Users (Fullname, Email, Password, IsVerified, VerificationCode, CodePurpose, Role, FailedAttempts, LockedUntil, CodeExpiresAt, LastCodeSentAt) 
+                    VALUES (@fullname, @email, @password, FALSE, @code, @purpose, 'User', 0, NULL, @expiresAt, NULL)
                     ON CONFLICT (Email) DO UPDATE 
-                    SET Fullname = @fullname, Password = @password, IsVerified = FALSE, VerificationCode = @code,
-                        Role = 'User', FailedAttempts = 0, LockedUntil = NULL, CodeExpiresAt = @expiresAt, LastCodeSentAt = NULL;
+                    SET Fullname = @fullname, Password = @password, IsVerified = FALSE,
+                        VerificationCode = @code, CodePurpose = @purpose,
+                        Role = 'User', FailedAttempts = 0, LockedUntil = NULL, CodeExpiresAt = @expiresAt, LastCodeSentAt = NULL
+                    WHERE Users.IsVerified = FALSE;
                 ";
                 upsertCmd.Parameters.AddWithValue("@fullname", cleanFullname);
                 upsertCmd.Parameters.AddWithValue("@email", cleanEmail);
                 upsertCmd.Parameters.AddWithValue("@password", passwordHash);
                 upsertCmd.Parameters.AddWithValue("@code", code);
+                upsertCmd.Parameters.AddWithValue("@purpose", PurposeRegister);
                 upsertCmd.Parameters.AddWithValue("@expiresAt", DateTimeOffset.UtcNow.Add(CodeValidity));
                 await upsertCmd.ExecuteNonQueryAsync();
 
@@ -92,44 +99,70 @@ public static class AuthEndpoints
             }
         });
 
-        // 2. אימות קוד הרשמה
+        // 2. אימות אטומי וחד-פעמי של קוד הרשמה (CodePurpose = REGISTER)
         group.MapPost("/verify-registration", async (VerifyRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Code))
                 return Results.BadRequest(new { success = false, message = "נא למלא את כל השדות." });
 
             string cleanEmail = req.Email.Trim().ToLowerInvariant();
+            string cleanCode = req.Code.Trim();
 
             try
             {
                 using var connection = db.CreateConnection();
                 await connection.OpenAsync();
 
-                var selectCmd = connection.CreateCommand();
-                selectCmd.CommandText = @"
-                    SELECT Id, IsVerified, VerificationCode, CodeExpiresAt, FailedAttempts, LockedUntil
+                // צריכה אטומית: רק בקשה אחת יכולה לצרוך את הקוד בהצלחה
+                var atomicCmd = connection.CreateCommand();
+                atomicCmd.CommandText = @"
+                    UPDATE Users
+                    SET IsVerified = TRUE,
+                        VerificationCode = NULL,
+                        CodePurpose = NULL,
+                        CodeExpiresAt = NULL,
+                        FailedAttempts = 0,
+                        LockedUntil = NULL
+                    WHERE LOWER(TRIM(Email)) = @email
+                      AND IsVerified = FALSE
+                      AND CodePurpose = @purpose
+                      AND VerificationCode = @code
+                      AND CodeExpiresAt > NOW()
+                      AND (LockedUntil IS NULL OR LockedUntil <= NOW())
+                    RETURNING Id;
+                ";
+                atomicCmd.Parameters.AddWithValue("@email", cleanEmail);
+                atomicCmd.Parameters.AddWithValue("@purpose", PurposeRegister);
+                atomicCmd.Parameters.AddWithValue("@code", cleanCode);
+
+                var verifiedId = await atomicCmd.ExecuteScalarAsync();
+                if (verifiedId != null)
+                    return Results.Ok(new { success = true, message = "האימות הושלם בהצלחה! החשבון הופעל וכעת ניתן להתחבר." });
+
+                // אם הצריכה האטומית לא הצליחה – בדיקת סיבה ותיעוד כישלון אטומי
+                var inspectCmd = connection.CreateCommand();
+                inspectCmd.CommandText = @"
+                    SELECT Id, IsVerified, CodePurpose, CodeExpiresAt, LockedUntil
                     FROM Users WHERE LOWER(TRIM(Email)) = @email;
                 ";
-                selectCmd.Parameters.AddWithValue("@email", cleanEmail);
+                inspectCmd.Parameters.AddWithValue("@email", cleanEmail);
 
                 int userId = 0;
                 bool isVerified = false;
-                string? storedCode = null;
+                string? purpose = null;
                 DateTimeOffset? expiresAt = null;
-                int failedAttempts = 0;
                 DateTimeOffset? lockedUntil = null;
 
-                using (var reader = await selectCmd.ExecuteReaderAsync())
+                using (var reader = await inspectCmd.ExecuteReaderAsync())
                 {
                     if (!await reader.ReadAsync())
                         return Results.BadRequest(new { success = false, message = "קוד אימות שגוי או פג תוקף." });
 
                     userId = reader.GetInt32(0);
                     isVerified = !reader.IsDBNull(1) && reader.GetBoolean(1);
-                    storedCode = reader.IsDBNull(2) ? null : reader.GetString(2);
+                    purpose = reader.IsDBNull(2) ? null : reader.GetString(2);
                     expiresAt = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3);
-                    failedAttempts = reader.IsDBNull(4) ? 0 : reader.GetInt32(4);
-                    lockedUntil = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5);
+                    lockedUntil = reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4);
                 }
 
                 if (isVerified)
@@ -138,25 +171,14 @@ public static class AuthEndpoints
                 if (lockedUntil.HasValue && lockedUntil.Value > DateTimeOffset.UtcNow)
                     return Results.Json(new { success = false, message = "החשבון ננעל זמנית עקב ריבוי ניסיונות כושלים. נסה שוב בעוד 15 דקות." }, statusCode: 429);
 
-                if (string.IsNullOrEmpty(storedCode) || !expiresAt.HasValue || expiresAt.Value < DateTimeOffset.UtcNow)
-                    return Results.BadRequest(new { success = false, message = "תוקף הקוד פג. לחץ על 'שלח קוד שוב'." });
+                if (purpose != PurposeRegister || !expiresAt.HasValue || expiresAt.Value <= DateTimeOffset.UtcNow)
+                    return Results.BadRequest(new { success = false, message = "תוקף הקוד פג או שאינו מתאים להרשמה. לחץ על 'שלח קוד שוב'." });
 
-                if (!auth.FixedTimeCodeEquals(storedCode, req.Code))
-                {
-                    await auth.RecordFailedAttemptAsync(connection, userId, failedAttempts, invalidateCode: true);
-                    return Results.BadRequest(new { success = false, message = "קוד אימות שגוי. נסה שוב." });
-                }
+                bool lockedNow = await auth.RecordFailedAttemptAtomicAsync(connection, userId, invalidateCode: true);
+                if (lockedNow)
+                    return Results.Json(new { success = false, message = "החשבון ננעל ל-15 דקות עקב ריבוי ניסיונות כושלים." }, statusCode: 429);
 
-                var updateCmd = connection.CreateCommand();
-                updateCmd.CommandText = @"
-                    UPDATE Users 
-                    SET IsVerified = TRUE, VerificationCode = NULL, CodeExpiresAt = NULL, FailedAttempts = 0, LockedUntil = NULL
-                    WHERE Id = @id;
-                ";
-                updateCmd.Parameters.AddWithValue("@id", userId);
-                await updateCmd.ExecuteNonQueryAsync();
-
-                return Results.Ok(new { success = true, message = "האימות הושלם בהצלחה! החשבון הופעל וכעת ניתן להתחבר." });
+                return Results.BadRequest(new { success = false, message = "קוד אימות שגוי. נסה שוב." });
             }
             catch (Exception)
             {
@@ -164,7 +186,7 @@ public static class AuthEndpoints
             }
         });
 
-        // 3. שליחה חוזרת של קוד
+        // 3. שליחה חוזרת של קוד הרשמה
         group.MapPost("/resend-code", async (ResendCodeRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (!auth.IsValidEmail(req.Email))
@@ -210,10 +232,11 @@ public static class AuthEndpoints
                 var cmd = connection.CreateCommand();
                 cmd.CommandText = @"
                     UPDATE Users 
-                    SET VerificationCode = @code, CodeExpiresAt = @expiresAt, FailedAttempts = 0
-                    WHERE Id = @id;
+                    SET VerificationCode = @code, CodePurpose = @purpose, CodeExpiresAt = @expiresAt, FailedAttempts = 0
+                    WHERE Id = @id AND IsVerified = FALSE;
                 ";
                 cmd.Parameters.AddWithValue("@code", code);
+                cmd.Parameters.AddWithValue("@purpose", PurposeRegister);
                 cmd.Parameters.AddWithValue("@expiresAt", DateTimeOffset.UtcNow.Add(CodeValidity));
                 cmd.Parameters.AddWithValue("@id", userId);
                 await cmd.ExecuteNonQueryAsync();
@@ -236,7 +259,7 @@ public static class AuthEndpoints
             }
         });
 
-        // 4. התחברות והנפקת Cookie Session מאובטח
+        // 4. התחברות והנפקת Cookie Session מאובטח (ספירת כישלונות אטומית)
         group.MapPost("/login", async (LoginRequest req, HttpContext httpContext, DatabaseContext db, AuthService auth) =>
         {
             if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
@@ -251,7 +274,7 @@ public static class AuthEndpoints
 
                 var command = connection.CreateCommand();
                 command.CommandText = @"
-                    SELECT Id, Fullname, IsVerified, Password, Role, FailedAttempts, LockedUntil
+                    SELECT Id, Fullname, IsVerified, Password, Role, LockedUntil
                     FROM Users WHERE LOWER(TRIM(Email)) = @email;
                 ";
                 command.Parameters.AddWithValue("@email", cleanEmail);
@@ -261,7 +284,6 @@ public static class AuthEndpoints
                 bool isVerified = false;
                 string dbPasswordHash = "";
                 string role = "User";
-                int failedAttempts = 0;
                 DateTimeOffset? lockedUntil = null;
                 bool userFound = false;
 
@@ -275,8 +297,7 @@ public static class AuthEndpoints
                         isVerified = !reader.IsDBNull(2) && reader.GetBoolean(2);
                         dbPasswordHash = reader.IsDBNull(3) ? "" : reader.GetString(3);
                         role = reader.IsDBNull(4) ? "User" : reader.GetString(4);
-                        failedAttempts = reader.IsDBNull(5) ? 0 : reader.GetInt32(5);
-                        lockedUntil = reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6);
+                        lockedUntil = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5);
                     }
                 }
 
@@ -288,14 +309,16 @@ public static class AuthEndpoints
 
                 if (!auth.VerifyPassword(req.Password, dbPasswordHash))
                 {
-                    await auth.RecordFailedAttemptAsync(connection, userId, failedAttempts, invalidateCode: false);
+                    bool lockedNow = await auth.RecordFailedAttemptAtomicAsync(connection, userId, invalidateCode: false);
+                    if (lockedNow)
+                        return Results.Json(new { success = false, message = "החשבון ננעל ל-15 דקות עקב ריבוי ניסיונות התחברות כושלים." }, statusCode: 429);
+
                     return Results.BadRequest(new { success = false, message = "אימייל או סיסמה שגויים." });
                 }
 
                 if (!isVerified)
                     return Results.BadRequest(new { success = false, message = "החשבון טרם אומת במייל. אנא הזן את קוד האימות שנשלח אליך." });
 
-                // התחברות מוצלחת: יצירת SessionId חדש המבטל התחברויות קודמות של אותו משתמש
                 string sessionId = Guid.NewGuid().ToString("N");
                 var updateCmd = connection.CreateCommand();
                 updateCmd.CommandText = @"
@@ -364,13 +387,13 @@ public static class AuthEndpoints
             return Results.Ok(new { success = true, message = "התנתקת בהצלחה." });
         });
 
-        // 5. שכחתי סיסמה – תשובה אחידה למניעת חשיפת אימיילים קיימים
+        // 5. שכחתי סיסמה – תשובה אחידה, מוגבל לחשבון מאומת, CodePurpose = RESET_PASSWORD
         group.MapPost("/forgot-password", async (ForgotPasswordRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (!auth.IsValidEmail(req.Email))
                 return Results.BadRequest(new { success = false, message = "נא להזין כתובת אימייל תקינה." });
 
-            const string uniformMessage = "אם כתובת האימייל קיימת במערכת, נשלח אליה קוד אימות בן 6 ספרות (בתוקף ל-10 דקות).";
+            const string uniformMessage = "אם כתובת האימייל קיימת ומאומתת במערכת, נשלח אליה קוד אימות בן 6 ספרות (בתוקף ל-10 דקות).";
             string cleanEmail = req.Email.Trim().ToLowerInvariant();
 
             try
@@ -379,10 +402,11 @@ public static class AuthEndpoints
                 await connection.OpenAsync();
 
                 var checkCmd = connection.CreateCommand();
-                checkCmd.CommandText = "SELECT Id, LastCodeSentAt, LockedUntil FROM Users WHERE LOWER(TRIM(Email)) = @email;";
+                checkCmd.CommandText = "SELECT Id, IsVerified, LastCodeSentAt, LockedUntil FROM Users WHERE LOWER(TRIM(Email)) = @email;";
                 checkCmd.Parameters.AddWithValue("@email", cleanEmail);
 
                 int? userId = null;
+                bool isVerified = false;
                 DateTimeOffset? lastSent = null;
                 DateTimeOffset? lockedUntil = null;
 
@@ -391,12 +415,13 @@ public static class AuthEndpoints
                     if (await reader.ReadAsync())
                     {
                         userId = reader.GetInt32(0);
-                        lastSent = reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1);
-                        lockedUntil = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
+                        isVerified = !reader.IsDBNull(1) && reader.GetBoolean(1);
+                        lastSent = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
+                        lockedUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3);
                     }
                 }
 
-                if (!userId.HasValue)
+                if (!userId.HasValue || !isVerified)
                     return Results.Ok(new { success = true, message = uniformMessage });
 
                 if (lockedUntil.HasValue && lockedUntil.Value > DateTimeOffset.UtcNow)
@@ -410,10 +435,11 @@ public static class AuthEndpoints
                 var updateCmd = connection.CreateCommand();
                 updateCmd.CommandText = @"
                     UPDATE Users 
-                    SET VerificationCode = @code, CodeExpiresAt = @expiresAt, FailedAttempts = 0 
-                    WHERE Id = @id;
+                    SET VerificationCode = @code, CodePurpose = @purpose, CodeExpiresAt = @expiresAt, FailedAttempts = 0 
+                    WHERE Id = @id AND IsVerified = TRUE;
                 ";
                 updateCmd.Parameters.AddWithValue("@code", code);
+                updateCmd.Parameters.AddWithValue("@purpose", PurposeResetPassword);
                 updateCmd.Parameters.AddWithValue("@expiresAt", DateTimeOffset.UtcNow.Add(CodeValidity));
                 updateCmd.Parameters.AddWithValue("@id", userId.Value);
                 await updateCmd.ExecuteNonQueryAsync();
@@ -434,57 +460,82 @@ public static class AuthEndpoints
             }
         });
 
-        // 6. אימות קוד שחזור סיסמה
+        // 6. אימות אטומי וחד-פעמי של קוד שחזור סיסמה – ממיר את הקוד לטוקן חד-פעמי (RESET_CONFIRMED)
         group.MapPost("/verify-reset-code", async (VerifyResetCodeRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Code))
                 return Results.BadRequest(new { success = false, message = "נא למלא את כל השדות." });
 
             string cleanEmail = req.Email.Trim().ToLowerInvariant();
+            string cleanCode = req.Code.Trim();
+            string resetToken = auth.GenerateResetToken();
 
             try
             {
                 using var connection = db.CreateConnection();
                 await connection.OpenAsync();
 
-                var selectCmd = connection.CreateCommand();
-                selectCmd.CommandText = @"
-                    SELECT Id, VerificationCode, CodeExpiresAt, FailedAttempts, LockedUntil
+                // צריכה אטומית של הקוד בן 6 הספרות והחלפתו בטוקן חד-פעמי באותה נעילת שורה
+                var atomicCmd = connection.CreateCommand();
+                atomicCmd.CommandText = @"
+                    UPDATE Users
+                    SET VerificationCode = @resetToken,
+                        CodePurpose = @confirmedPurpose,
+                        CodeExpiresAt = @tokenExpiresAt,
+                        FailedAttempts = 0
+                    WHERE LOWER(TRIM(Email)) = @email
+                      AND IsVerified = TRUE
+                      AND CodePurpose = @resetPurpose
+                      AND VerificationCode = @code
+                      AND CodeExpiresAt > NOW()
+                      AND (LockedUntil IS NULL OR LockedUntil <= NOW())
+                    RETURNING Id;
+                ";
+                atomicCmd.Parameters.AddWithValue("@resetToken", resetToken);
+                atomicCmd.Parameters.AddWithValue("@confirmedPurpose", PurposeResetConfirmed);
+                atomicCmd.Parameters.AddWithValue("@tokenExpiresAt", DateTimeOffset.UtcNow.Add(CodeValidity));
+                atomicCmd.Parameters.AddWithValue("@email", cleanEmail);
+                atomicCmd.Parameters.AddWithValue("@resetPurpose", PurposeResetPassword);
+                atomicCmd.Parameters.AddWithValue("@code", cleanCode);
+
+                var verifiedId = await atomicCmd.ExecuteScalarAsync();
+                if (verifiedId != null)
+                    return Results.Ok(new { success = true, resetToken = resetToken, message = "קוד האימות תקין!" });
+
+                var inspectCmd = connection.CreateCommand();
+                inspectCmd.CommandText = @"
+                    SELECT Id, CodePurpose, CodeExpiresAt, LockedUntil
                     FROM Users WHERE LOWER(TRIM(Email)) = @email;
                 ";
-                selectCmd.Parameters.AddWithValue("@email", cleanEmail);
+                inspectCmd.Parameters.AddWithValue("@email", cleanEmail);
 
                 int userId = 0;
-                string? storedCode = null;
+                string? purpose = null;
                 DateTimeOffset? expiresAt = null;
-                int failedAttempts = 0;
                 DateTimeOffset? lockedUntil = null;
 
-                using (var reader = await selectCmd.ExecuteReaderAsync())
+                using (var reader = await inspectCmd.ExecuteReaderAsync())
                 {
                     if (!await reader.ReadAsync())
                         return Results.BadRequest(new { success = false, message = "קוד האימות שגוי או פג תוקף." });
 
                     userId = reader.GetInt32(0);
-                    storedCode = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    purpose = reader.IsDBNull(1) ? null : reader.GetString(1);
                     expiresAt = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
-                    failedAttempts = reader.IsDBNull(3) ? 0 : reader.GetInt32(3);
-                    lockedUntil = reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4);
+                    lockedUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3);
                 }
 
                 if (lockedUntil.HasValue && lockedUntil.Value > DateTimeOffset.UtcNow)
                     return Results.Json(new { success = false, message = "החשבון ננעל זמנית עקב ניסיונות כושלים. נסה שוב בעוד 15 דקות." }, statusCode: 429);
 
-                if (string.IsNullOrEmpty(storedCode) || !expiresAt.HasValue || expiresAt.Value < DateTimeOffset.UtcNow)
-                    return Results.BadRequest(new { success = false, message = "קוד האימות פג תוקף. יש לבקש קוד חדש." });
-
-                if (!auth.FixedTimeCodeEquals(storedCode, req.Code))
-                {
-                    await auth.RecordFailedAttemptAsync(connection, userId, failedAttempts, invalidateCode: true);
+                if (purpose != PurposeResetPassword || !expiresAt.HasValue || expiresAt.Value <= DateTimeOffset.UtcNow)
                     return Results.BadRequest(new { success = false, message = "קוד האימות שגוי או פג תוקף." });
-                }
 
-                return Results.Ok(new { success = true, message = "קוד האימות תקין!" });
+                bool lockedNow = await auth.RecordFailedAttemptAtomicAsync(connection, userId, invalidateCode: true);
+                if (lockedNow)
+                    return Results.Json(new { success = false, message = "החשבון ננעל ל-15 דקות עקב ריבוי ניסיונות כושלים." }, statusCode: 429);
+
+                return Results.BadRequest(new { success = false, message = "קוד האימות שגוי או פג תוקף." });
             }
             catch (Exception)
             {
@@ -492,7 +543,7 @@ public static class AuthEndpoints
             }
         });
 
-        // 7. איפוס סיסמה
+        // 7. איפוס סיסמה אטומי וחד-פעמי (מקבל רק טוקן מאושר RESET_CONFIRMED)
         group.MapPost("/reset-password", async (ResetPasswordRequest req, DatabaseContext db, AuthService auth) =>
         {
             if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Code))
@@ -502,62 +553,42 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { success = false, message = "הסיסמה החדשה חייבת להכיל לפחות 8 תווים." });
 
             string cleanEmail = req.Email.Trim().ToLowerInvariant();
+            string cleanToken = req.Code.Trim();
+            string newPasswordHash = auth.HashPassword(req.NewPassword);
 
             try
             {
                 using var connection = db.CreateConnection();
                 await connection.OpenAsync();
 
-                var selectCmd = connection.CreateCommand();
-                selectCmd.CommandText = @"
-                    SELECT Id, VerificationCode, CodeExpiresAt, FailedAttempts, LockedUntil
-                    FROM Users WHERE LOWER(TRIM(Email)) = @email;
-                ";
-                selectCmd.Parameters.AddWithValue("@email", cleanEmail);
-
-                int userId = 0;
-                string? storedCode = null;
-                DateTimeOffset? expiresAt = null;
-                int failedAttempts = 0;
-                DateTimeOffset? lockedUntil = null;
-
-                using (var reader = await selectCmd.ExecuteReaderAsync())
-                {
-                    if (!await reader.ReadAsync())
-                        return Results.BadRequest(new { success = false, message = "קוד אימות לא נכון או שפג תוקפו." });
-
-                    userId = reader.GetInt32(0);
-                    storedCode = reader.IsDBNull(1) ? null : reader.GetString(1);
-                    expiresAt = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
-                    failedAttempts = reader.IsDBNull(3) ? 0 : reader.GetInt32(3);
-                    lockedUntil = reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4);
-                }
-
-                if (lockedUntil.HasValue && lockedUntil.Value > DateTimeOffset.UtcNow)
-                    return Results.Json(new { success = false, message = "החשבון ננעל זמנית עקב ניסיונות כושלים." }, statusCode: 429);
-
-                if (string.IsNullOrEmpty(storedCode) || !expiresAt.HasValue || expiresAt.Value < DateTimeOffset.UtcNow)
-                    return Results.BadRequest(new { success = false, message = "תוקף הקוד פג. יש לבקש קוד חדש." });
-
-                if (!auth.FixedTimeCodeEquals(storedCode, req.Code))
-                {
-                    await auth.RecordFailedAttemptAsync(connection, userId, failedAttempts, invalidateCode: true);
-                    return Results.BadRequest(new { success = false, message = "קוד אימות לא נכון או שפג תוקפו." });
-                }
-
-                string newPasswordHash = auth.HashPassword(req.NewPassword);
-                var command = connection.CreateCommand();
-                command.CommandText = @"
+                var atomicCmd = connection.CreateCommand();
+                atomicCmd.CommandText = @"
                     UPDATE Users 
-                    SET Password = @newPassword, VerificationCode = NULL, CodeExpiresAt = NULL,
-                        FailedAttempts = 0, LockedUntil = NULL, ActiveSessionId = NULL
-                    WHERE Id = @id;
+                    SET Password = @newPassword,
+                        VerificationCode = NULL,
+                        CodePurpose = NULL,
+                        CodeExpiresAt = NULL,
+                        FailedAttempts = 0,
+                        LockedUntil = NULL,
+                        ActiveSessionId = NULL
+                    WHERE LOWER(TRIM(Email)) = @email
+                      AND IsVerified = TRUE
+                      AND CodePurpose = @confirmedPurpose
+                      AND VerificationCode = @token
+                      AND CodeExpiresAt > NOW()
+                      AND (LockedUntil IS NULL OR LockedUntil <= NOW())
+                    RETURNING Id;
                 ";
-                command.Parameters.AddWithValue("@newPassword", newPasswordHash);
-                command.Parameters.AddWithValue("@id", userId);
-                await command.ExecuteNonQueryAsync();
+                atomicCmd.Parameters.AddWithValue("@newPassword", newPasswordHash);
+                atomicCmd.Parameters.AddWithValue("@email", cleanEmail);
+                atomicCmd.Parameters.AddWithValue("@confirmedPurpose", PurposeResetConfirmed);
+                atomicCmd.Parameters.AddWithValue("@token", cleanToken);
 
-                return Results.Ok(new { success = true, message = "הסיסמה עודכנה בהצלחה! כעת ניתן להתחבר." });
+                var updatedId = await atomicCmd.ExecuteScalarAsync();
+                if (updatedId != null)
+                    return Results.Ok(new { success = true, message = "הסיסמה עודכנה בהצלחה! כעת ניתן להתחבר." });
+
+                return Results.BadRequest(new { success = false, message = "טוקן איפוס הסיסמה אינו תקין, כבר נוצל או שפג תוקפו." });
             }
             catch (Exception)
             {

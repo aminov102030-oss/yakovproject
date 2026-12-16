@@ -72,6 +72,15 @@ internal static class Program
 
         foreach (var t in threads) t.Join();
         Console.WriteLine($"[Demo] הסתיים: {passed}/3 לקוחות תקשרו במקביל בהצלחה בהצפנת RSA+AES-GCM.");
-        return passed == 3 ? 0 : 1;
+
+        // בדיקת MITM: ניסיון התחברות עם טביעת אצבע שגויה חייב להידחות!
+        Console.WriteLine("[Security Test] בודק דחיית חיבור במקרה של טביעת אצבע שרת שגויה (MITM)...");
+        using var mitmClient = new SocketClientService();
+        mitmClient.OnLog += msg => Console.WriteLine($"[MITM-Test] {msg}");
+        string fakeFingerprint = new string('A', 64);
+        bool mitmAccepted = mitmClient.Connect("localhost", port, fakeFingerprint);
+        Console.WriteLine($"[Security Test] תוצאת חיבור MITM עם טביעת אצבע שגויה: {(mitmAccepted ? "FAIL (התחבר!)" : "PASS (נדחה כמצופה!)")}");
+
+        return (passed == 3 && !mitmAccepted) ? 0 : 1;
     }
 }

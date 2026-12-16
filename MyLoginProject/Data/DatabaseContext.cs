@@ -52,6 +52,7 @@ public class DatabaseContext
                     Password TEXT,
                     IsVerified BOOLEAN DEFAULT FALSE,
                     VerificationCode TEXT,
+                    CodePurpose TEXT NULL,
                     Role TEXT DEFAULT 'User',
                     FailedAttempts INTEGER NOT NULL DEFAULT 0,
                     LockedUntil TIMESTAMPTZ NULL,
@@ -61,6 +62,7 @@ public class DatabaseContext
                 );
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS IsVerified BOOLEAN DEFAULT FALSE;
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS VerificationCode TEXT;
+                ALTER TABLE Users ADD COLUMN IF NOT EXISTS CodePurpose TEXT NULL;
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS Role TEXT DEFAULT 'User';
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS FailedAttempts INTEGER NOT NULL DEFAULT 0;
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS LockedUntil TIMESTAMPTZ NULL;
