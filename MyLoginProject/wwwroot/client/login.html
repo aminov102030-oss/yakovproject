@@ -234,6 +234,11 @@
                 return;
             }
 
+            if (window.location.port === '5500' || window.location.protocol === 'file:') {
+                alert("יש לפתוח את המערכת דרך כתובת השרת המאובטח: https://localhost:7261/client/login");
+                return;
+            }
+
             fetch(`${API_BASE}/api/auth/login`, {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -251,7 +256,7 @@
                     // כניסת לקוח מובילה תמיד ישירות ללוח הבקרה של הלקוח
                     window.location.href = '/client/dashboard.html';
                 } else {
-                    alert(data.message || "אימייל או סיסמה שגויים.");
+                    alert(data.message || `שגיאת התחברות (קוד ${response.status}).`);
                 }
             })
             .catch(error => {

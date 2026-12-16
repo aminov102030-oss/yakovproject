@@ -233,6 +233,11 @@
                 return;
             }
 
+            if (window.location.port === '5500' || window.location.protocol === 'file:') {
+                alert("יש לפתוח את פאנל המנהל דרך כתובת השרת המאובטח: https://localhost:7261/admin/login");
+                return;
+            }
+
             fetch(`${API_BASE}/api/auth/login`, {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -254,7 +259,7 @@
                     alert(data.message || "התחברת בהצלחה כמנהל מערכת!");
                     window.location.href = '/admin/dashboard.html';
                 } else {
-                    alert(data.message || "אימייל או סיסמה שגויים.");
+                    alert(data.message || `שגיאת התחברות (קוד ${response.status}).`);
                 }
             })
             .catch(error => {
