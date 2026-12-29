@@ -163,10 +163,11 @@ public class AuthService
         {
             var smtpEmail = _config["BrevoEmail"];
             var smtpKey = _config["BrevoApiKey"];
+            var fromEmail = _config["BrevoFromEmail"] ?? _config["InitialAdminEmail"];
 
-            if (string.IsNullOrEmpty(smtpEmail) || string.IsNullOrEmpty(smtpKey))
+            if (string.IsNullOrEmpty(smtpEmail) || string.IsNullOrEmpty(smtpKey) || string.IsNullOrEmpty(fromEmail))
             {
-                Console.WriteLine("[BREVO ERROR]: SMTP Credentials are missing in configuration.");
+                Console.WriteLine("[BREVO ERROR]: SMTP Credentials or BrevoFromEmail are missing in configuration.");
                 return false;
             }
 
@@ -181,7 +182,7 @@ public class AuthService
 
             using var mailMessage = new MailMessage
             {
-                From = new MailAddress("aminov102030@gmail.com", "OSI Simulator"),
+                From = new MailAddress(fromEmail, "OSI Simulator"),
                 Subject = $"{subjectTitle} - OSI Simulator",
                 Body = $@"
                     <div dir='rtl' style='font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e0e0e0; border-radius: 12px; max-width: 500px; margin: 0 auto; box-shadow: 0 4px 10px rgba(0,0,0,0.05);'>

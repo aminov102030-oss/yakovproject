@@ -3,9 +3,9 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
+using OsiNetworkCore.OsiModel;
 using MyLoginProject.Data;
 using MyLoginProject.Endpoints;
-using MyLoginProject.Hubs;
 using MyLoginProject.Services;
 using MyLoginProject.Sockets;
 
@@ -72,8 +72,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         {
             OnRedirectToLogin = context =>
             {
-                if (context.Request.Path.StartsWithSegments("/api") ||
-                    context.Request.Path.StartsWithSegments("/osihub"))
+                if (context.Request.Path.StartsWithSegments("/api"))
                 {
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     return context.Response.WriteAsJsonAsync(new { success = false, message = "נדרשת התחברות למערכת." });
@@ -87,8 +86,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             },
             OnRedirectToAccessDenied = context =>
             {
-                if (context.Request.Path.StartsWithSegments("/api") ||
-                    context.Request.Path.StartsWithSegments("/osihub"))
+                if (context.Request.Path.StartsWithSegments("/api"))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return context.Response.WriteAsJsonAsync(new { success = false, message = "אין הרשאת גישה לפעולה זו." });
@@ -112,34 +110,17 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
                 try
                 {
-                    var db = context.HttpContext.RequestServices.GetRequiredService<DatabaseContext>();
-                    using var connection = db.CreateConnection();
-                    await connection.OpenAsync();
-
-                    var cmd = connection.CreateCommand();
-                    cmd.CommandText = "SELECT Role, ActiveSessionId FROM Users WHERE Id = @id;";
-                    cmd.Parameters.AddWithValue("@id", userId);
-
-                    using var reader = await cmd.ExecuteReaderAsync();
-                    if (!await reader.ReadAsync())
-                    {
-                        context.RejectPrincipal();
-                        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                        return;
-                    }
-
-                    string dbRole = reader.IsDBNull(0) ? "User" : reader.GetString(0);
-                    string? activeSession = reader.IsDBNull(1) ? null : reader.GetString(1);
-
-                    // דחיית Session ישן אם בוצעה התחברות חדשה ממקום אחר או שונה התפקיד
-                    if (activeSession != sessionClaim || dbRole != roleClaim)
+                    var users = context.HttpContext.RequestServices.GetRequiredService<UserRepository>();
+                    var user = await users.GetByIdAsync(userId);
+                    if (user == null || user.ActiveSessionId != sessionClaim || user.Role != roleClaim)
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Console.WriteLine($"[Auth OnValidatePrincipal]: {ex.Message}");
                     context.RejectPrincipal();
                 }
             }
@@ -148,32 +129,29 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 builder.Services.AddAuthorization();
 
-// 5. הוספת שירותי SignalR
-builder.Services.AddSignalR(options =>
-{
-    options.EnableDetailedErrors = false;
-    options.MaximumReceiveMessageSize = 32768;
-});
-
-// 6. רישום שירותי מערכת ומסד נתונים מתוך User Secrets / Environment בלבד (ללא סיסמה בקוד)
+// 5. רישום מסד נתונים, Repositories, מעבד 7 שכבות OSI ושירותים מתוך User Secrets בלבד
 string connString = builder.Configuration["DbConnectionString"]
     ?? throw new InvalidOperationException("DbConnectionString is missing. Configure it via 'dotnet user-secrets set DbConnectionString \"...\"' or environment variable.");
+string? initialAdminEmail = builder.Configuration["InitialAdminEmail"];
 
-var dbContext = new DatabaseContext(connString);
+var dbContext = new DatabaseContext(connString, initialAdminEmail);
 dbContext.Initialize();
 
 builder.Services.AddSingleton(dbContext);
+builder.Services.AddSingleton<UserRepository>();
+builder.Services.AddSingleton<SimulationRepository>();
+builder.Services.AddSingleton<OsiSimulatorProcessor>();
 builder.Services.AddSingleton<AuthService>();
 builder.Services.AddSingleton<SocketServer>();
 
 var app = builder.Build();
 
-// הפעלת שרת הסוקטים המקבילי (TCP + Threads + RSA/AES-GCM) ועצירה מסודרת בכיבוי
+// הפעלת שרת הסוקטים המקבילי (TCP + Threads + RSA-PSS/AES-256-GCM) ועצירה מסודרת בכיבוי
 var socketServer = app.Services.GetRequiredService<SocketServer>();
 socketServer.Start();
 app.Lifetime.ApplicationStopping.Register(() => socketServer.Stop());
 
-// 7. הגדרת Middlewares לפי סדר אבטחה תקין
+// 6. הגדרת Middlewares לפי סדר אבטחה תקין
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
@@ -181,16 +159,17 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// כותרות אבטחה לדפדפן
+// כותרות אבטחה לדפדפן כולל Content-Security-Policy
 app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Content-Security-Policy"] =
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none';";
     await next();
 });
 
-app.UseWebSockets();
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -222,13 +201,13 @@ app.Use(async (context, next) =>
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-// 8. ניתובים (Endpoints) בחלוקה מסודרת ומודולרית
+// 7. ניתובים (Endpoints) בחלוקה מסודרת ומודולרית
 app.MapAuthEndpoints();     // הרשמה, אימות, כניסה, יציאה, שכחתי סיסמה
-app.MapAdminEndpoints();    // פאנל מנהל מוגן: ניהול משתמשים, תפקידים, סטטיסטיקות, מחיקה
-app.MapClientEndpoints();   // שירותי לקוח מוגנים: פרופיל אישי
+app.MapAdminEndpoints();    // פאנל מנהל מוגן: ניהול משתמשים, תפקידים, סטטיסטיקות, לקוחות סוקט
+app.MapClientEndpoints();   // שירותי לקוח מוגנים: פרופיל, סימולציית OSI, היסטוריה
 app.MapSystemEndpoints();   // סטטוס מערכתי אמיתי (DB + Socket)
 
-// 9. ניתובים מהירים לדפי ה-UI (הפרדה מלאה בקישורים נפרדים)
+// 8. ניתובים מהירים לדפי ה-UI (הפרדה מלאה בקישורים נפרדים)
 app.MapGet("/", () => Results.Redirect("/client/login.html"));
 app.MapGet("/login", () => Results.Redirect("/client/login.html"));
 
@@ -245,8 +224,5 @@ app.MapGet("/admin", (HttpContext ctx) => Results.Redirect(
         ? "/admin/dashboard.html"
         : "/admin/login.html"));
 app.MapGet("/admin/login", () => Results.Redirect("/admin/login.html"));
-
-// 10. נתיב ה-SignalR Hub (מוגן בדרישת הזדהות)
-app.MapHub<OsiHub>("/osihub");
 
 app.Run();

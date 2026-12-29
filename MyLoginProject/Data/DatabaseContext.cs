@@ -3,18 +3,22 @@ using Npgsql;
 namespace MyLoginProject.Data;
 
 /// <summary>
-/// ניהול החיבור והאתחול של מסד הנתונים PostgreSQL.
+/// ניהול החיבור והאתחול של מסד הנתונים PostgreSQL (טבלאות Users ו-Simulations).
 /// </summary>
 public class DatabaseContext
 {
     private readonly string _connectionString;
+    private readonly string? _initialAdminEmail;
 
-    public DatabaseContext(string connectionString)
+    public DatabaseContext(string connectionString, string? initialAdminEmail = null)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new ArgumentException("Connection string cannot be empty.", nameof(connectionString));
 
         _connectionString = connectionString;
+        _initialAdminEmail = string.IsNullOrWhiteSpace(initialAdminEmail)
+            ? null
+            : initialAdminEmail.Trim().ToLowerInvariant();
     }
 
     public NpgsqlConnection CreateConnection()
@@ -30,8 +34,9 @@ public class DatabaseContext
             await connection.OpenAsync();
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Console.WriteLine($"[DB TEST ERROR]: {ex.Message}");
             return false;
         }
     }
@@ -43,7 +48,7 @@ public class DatabaseContext
             using var connection = CreateConnection();
             connection.Open();
 
-            var command = connection.CreateCommand();
+            using var command = connection.CreateCommand();
             command.CommandText = @"
                 CREATE TABLE IF NOT EXISTS Users (
                     Id SERIAL PRIMARY KEY,
@@ -58,7 +63,8 @@ public class DatabaseContext
                     LockedUntil TIMESTAMPTZ NULL,
                     CodeExpiresAt TIMESTAMPTZ NULL,
                     LastCodeSentAt TIMESTAMPTZ NULL,
-                    ActiveSessionId TEXT NULL
+                    ActiveSessionId TEXT NULL,
+                    SocketSessionId TEXT NULL
                 );
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS IsVerified BOOLEAN DEFAULT FALSE;
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS VerificationCode TEXT;
@@ -69,14 +75,31 @@ public class DatabaseContext
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS CodeExpiresAt TIMESTAMPTZ NULL;
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS LastCodeSentAt TIMESTAMPTZ NULL;
                 ALTER TABLE Users ADD COLUMN IF NOT EXISTS ActiveSessionId TEXT NULL;
+                ALTER TABLE Users ADD COLUMN IF NOT EXISTS SocketSessionId TEXT NULL;
 
-                -- הגדרת מנהל ראשי כברירת מחדל אם קיים המייל של המערכת
-                UPDATE Users 
-                SET Role = 'Admin' 
-                WHERE LOWER(TRIM(Email)) = 'aminov102030@gmail.com';
+                CREATE TABLE IF NOT EXISTS Simulations (
+                    Id SERIAL PRIMARY KEY,
+                    UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+                    SourceChannel TEXT NOT NULL,
+                    InputData TEXT NOT NULL,
+                    RecoveredData TEXT NOT NULL,
+                    IntegrityVerified BOOLEAN NOT NULL DEFAULT TRUE,
+                    StepsJson TEXT NOT NULL,
+                    CreatedAt TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+                CREATE INDEX IF NOT EXISTS idx_simulations_user_created ON Simulations(UserId, CreatedAt DESC);
             ";
             command.ExecuteNonQuery();
-            Console.WriteLine("[DB SUCCESS] Database connected and security schema initialized.");
+
+            if (!string.IsNullOrEmpty(_initialAdminEmail))
+            {
+                using var promoteCmd = connection.CreateCommand();
+                promoteCmd.CommandText = "UPDATE Users SET Role = 'Admin' WHERE LOWER(TRIM(Email)) = @email;";
+                promoteCmd.Parameters.AddWithValue("@email", _initialAdminEmail);
+                promoteCmd.ExecuteNonQuery();
+            }
+
+            Console.WriteLine("[DB SUCCESS] Database connected; Users and Simulations tables initialized.");
         }
         catch (Exception ex)
         {

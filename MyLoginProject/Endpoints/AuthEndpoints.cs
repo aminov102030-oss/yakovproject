@@ -265,8 +265,8 @@ public static class AuthEndpoints
             }
         });
 
-        // 4. התחברות והנפקת Cookie Session מאובטח (ספירת כישלונות אטומית)
-        group.MapPost("/login", async (LoginRequest req, HttpContext httpContext, DatabaseContext db, AuthService auth) =>
+        // 4. התחברות והנפקת Cookie Session מאובטח (שימוש ב-UserRepository + ספירת כישלונות אטומית)
+        group.MapPost("/login", async (LoginRequest req, HttpContext httpContext, DatabaseContext db, UserRepository users, AuthService auth) =>
         {
             if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
                 return Results.BadRequest(new { success = false, message = "נא למלא את כל השדות." });
@@ -275,73 +275,36 @@ public static class AuthEndpoints
 
             try
             {
-                using var connection = db.CreateConnection();
-                await connection.OpenAsync();
-
-                var command = connection.CreateCommand();
-                command.CommandText = @"
-                    SELECT Id, Fullname, IsVerified, Password, Role, LockedUntil
-                    FROM Users WHERE LOWER(TRIM(Email)) = @email;
-                ";
-                command.Parameters.AddWithValue("@email", cleanEmail);
-
-                int userId = 0;
-                string fullname = "";
-                bool isVerified = false;
-                string dbPasswordHash = "";
-                string role = "User";
-                DateTimeOffset? lockedUntil = null;
-                bool userFound = false;
-
-                using (var reader = await command.ExecuteReaderAsync())
-                {
-                    if (await reader.ReadAsync())
-                    {
-                        userFound = true;
-                        userId = reader.GetInt32(0);
-                        fullname = reader.IsDBNull(1) ? "" : reader.GetString(1);
-                        isVerified = !reader.IsDBNull(2) && reader.GetBoolean(2);
-                        dbPasswordHash = reader.IsDBNull(3) ? "" : reader.GetString(3);
-                        role = reader.IsDBNull(4) ? "User" : reader.GetString(4);
-                        lockedUntil = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5);
-                    }
-                }
-
-                if (!userFound)
+                User? user = await users.GetByEmailAsync(cleanEmail);
+                if (user == null)
                     return Results.BadRequest(new { success = false, message = "אימייל או סיסמה שגויים." });
 
-                if (lockedUntil.HasValue && lockedUntil.Value > DateTimeOffset.UtcNow)
+                if (user.IsLockedOut())
                     return Results.Json(new { success = false, message = "החשבון ננעל זמנית עקב ניסיונות התחברות כושלים. נסה שוב בעוד 15 דקות." }, statusCode: 429);
 
-                if (!auth.VerifyPassword(req.Password, dbPasswordHash))
+                if (!auth.VerifyPassword(req.Password, user.PasswordHash))
                 {
-                    bool lockedNow = await auth.RecordFailedAttemptAtomicAsync(connection, userId, invalidateCode: false);
+                    using var connection = db.CreateConnection();
+                    await connection.OpenAsync();
+                    bool lockedNow = await auth.RecordFailedAttemptAtomicAsync(connection, user.Id, invalidateCode: false);
                     if (lockedNow)
                         return Results.Json(new { success = false, message = "החשבון ננעל ל-15 דקות עקב ריבוי ניסיונות התחברות כושלים." }, statusCode: 429);
 
                     return Results.BadRequest(new { success = false, message = "אימייל או סיסמה שגויים." });
                 }
 
-                if (!isVerified)
+                if (!user.IsVerified)
                     return Results.BadRequest(new { success = false, message = "החשבון טרם אומת במייל. אנא הזן את קוד האימות שנשלח אליך." });
 
                 string sessionId = Guid.NewGuid().ToString("N");
-                var updateCmd = connection.CreateCommand();
-                updateCmd.CommandText = @"
-                    UPDATE Users
-                    SET FailedAttempts = 0, LockedUntil = NULL, ActiveSessionId = @sessionId
-                    WHERE Id = @id;
-                ";
-                updateCmd.Parameters.AddWithValue("@sessionId", sessionId);
-                updateCmd.Parameters.AddWithValue("@id", userId);
-                await updateCmd.ExecuteNonQueryAsync();
+                await users.SetWebSessionAsync(user.Id, sessionId);
 
                 var claims = new List<Claim>
                 {
-                    new(ClaimTypes.NameIdentifier, userId.ToString()),
-                    new(ClaimTypes.Name, fullname),
-                    new(ClaimTypes.Email, cleanEmail),
-                    new(ClaimTypes.Role, role),
+                    new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                    new(ClaimTypes.Name, user.Fullname),
+                    new(ClaimTypes.Email, user.Email),
+                    new(ClaimTypes.Role, user.Role),
                     new("SessionId", sessionId)
                 };
 
@@ -360,33 +323,26 @@ public static class AuthEndpoints
                 return Results.Ok(new
                 {
                     success = true,
-                    fullname = fullname,
-                    role = role,
-                    message = $"ברוך הבא {fullname}!"
+                    fullname = user.Fullname,
+                    role = user.Role,
+                    message = $"ברוך הבא {user.Fullname}!"
                 });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Console.WriteLine($"[AuthEndpoints /login]: {ex.Message}");
                 return Results.Json(new { success = false, message = "שגיאת שרת בעת ההתחברות." }, statusCode: 500);
             }
         });
 
         // 4b. התנתקות ומחיקת Session מהשרת
-        group.MapPost("/logout", async (HttpContext httpContext, DatabaseContext db) =>
+        group.MapPost("/logout", async (HttpContext httpContext, UserRepository users) =>
         {
             var idClaim = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (int.TryParse(idClaim, out int userId))
             {
-                try
-                {
-                    using var connection = db.CreateConnection();
-                    await connection.OpenAsync();
-                    var cmd = connection.CreateCommand();
-                    cmd.CommandText = "UPDATE Users SET ActiveSessionId = NULL WHERE Id = @id;";
-                    cmd.Parameters.AddWithValue("@id", userId);
-                    await cmd.ExecuteNonQueryAsync();
-                }
-                catch { }
+                try { await users.ClearWebSessionAsync(userId); }
+                catch (Exception ex) { Console.WriteLine($"[AuthEndpoints /logout]: {ex.Message}"); }
             }
 
             await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -559,7 +515,8 @@ public static class AuthEndpoints
                         CodeExpiresAt = NULL,
                         FailedAttempts = 0,
                         LockedUntil = NULL,
-                        ActiveSessionId = NULL
+                        ActiveSessionId = NULL,
+                        SocketSessionId = NULL
                     WHERE LOWER(TRIM(Email)) = @email
                       AND IsVerified = TRUE
                       AND CodePurpose = @confirmedPurpose

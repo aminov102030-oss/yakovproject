@@ -1,19 +1,26 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using OsiNetworkCore;
+using OsiNetworkCore.OsiModel;
 
 namespace OsiSocketClient;
 
 /// <summary>
 /// שכבת הלוגיקה של לקוח הסוקטים הנפרד:
-/// מתחבר דרך MySocket, משלים לחיצת יד RSA+AES-GCM, ומאזין לתגובות השרת על Thread רקע.
+/// מתחבר דרך MySocket, מאמת זהות שרת (Pinning + RSA-PSS), מקים AES-256-GCM עם מונה רצף,
+/// מאזין על Thread רקע ושולח Keep-Alive PING תקופתי כדי לשמור על החיבור חי.
 /// </summary>
 public sealed class SocketClientService : IDisposable
 {
+    private const int KeepAliveIntervalMs = 25_000;
+
     private MySocket? _socket;
     private EncryptedChannel? _channel;
     private Thread? _receiveThread;
+    private Thread? _keepAliveThread;
     private volatile bool _connected;
 
     public bool IsConnected => _connected;
@@ -56,7 +63,7 @@ public sealed class SocketClientService : IDisposable
             _channel = EncryptedChannel.PerformClientHandshake(_socket, fingerprint);
             _connected = true;
             OnConnectionChanged?.Invoke(true);
-            Log("זהות השרת אומתה! ערוץ מוצפן הוקם בהצלחה (AES-256-GCM מאומת).");
+            Log("זהות השרת אומתה! ערוץ מוצפן הוקם בהצלחה (AES-256-GCM + Sequence Counter).");
 
             _receiveThread = new Thread(ReceiveLoop)
             {
@@ -64,6 +71,13 @@ public sealed class SocketClientService : IDisposable
                 Name = "SocketClient-ReceiveLoop"
             };
             _receiveThread.Start();
+
+            _keepAliveThread = new Thread(KeepAliveLoop)
+            {
+                IsBackground = true,
+                Name = "SocketClient-KeepAlive"
+            };
+            _keepAliveThread.Start();
             return true;
         }
         catch (Exception ex)
@@ -71,6 +85,16 @@ public sealed class SocketClientService : IDisposable
             Log($"שגיאה בהקמת החיבור המוצפן: {ex.Message}");
             Disconnect();
             return false;
+        }
+    }
+
+    private void KeepAliveLoop()
+    {
+        while (_connected)
+        {
+            Thread.Sleep(KeepAliveIntervalMs);
+            if (!_connected) break;
+            SendPing(silent: true);
         }
     }
 
@@ -87,6 +111,27 @@ public sealed class SocketClientService : IDisposable
                 SocketMessage? msg = SocketMessage.FromJson(json);
                 if (msg == null) continue;
 
+                if (msg.Type == SocketMessageTypes.LayerResult && msg.Fields.TryGetValue("stepsJson", out string? stepsJson))
+                {
+                    Log($"[שרת -> לקוח] LAYER_RESULT (Sim #{msg.Fields.GetValueOrDefault("simulationId")}, status={msg.Fields.GetValueOrDefault("status")})");
+                    try
+                    {
+                        OsiSimulationResult? sim = JsonSerializer.Deserialize<OsiSimulationResult>(stepsJson);
+                        if (sim != null)
+                        {
+                            foreach (var step in sim.EncapsulationSteps)
+                                Log($"   ↓ L{step.LayerNumber} {step.LayerName}: {step.HeaderAddedOrRemoved}");
+                            foreach (var step in sim.DecapsulationSteps)
+                                Log($"   ↑ L{step.LayerNumber} {step.LayerName}: {step.DataSnapshot}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"שגיאה בפענוח תוצאת השכבות: {ex.Message}");
+                    }
+                    continue;
+                }
+
                 string details = msg.Fields.Count > 0
                     ? string.Join(", ", msg.Fields.Select(kv => $"{kv.Key}={kv.Value}"))
                     : "";
@@ -102,8 +147,8 @@ public sealed class SocketClientService : IDisposable
         {
             bool wasConnected = _connected;
             _connected = false;
-            try { _channel?.Dispose(); } catch { }
-            try { _socket?.Dispose(); } catch { }
+            try { _channel?.Dispose(); } catch (Exception ex) { Console.WriteLine($"[Client] Channel dispose: {ex.Message}"); }
+            try { _socket?.Dispose(); } catch (Exception ex) { Console.WriteLine($"[Client] Socket dispose: {ex.Message}"); }
             _channel = null;
             _socket = null;
             OnConnectionChanged?.Invoke(false);
@@ -112,12 +157,12 @@ public sealed class SocketClientService : IDisposable
         }
     }
 
-    public bool SendPing()
+    public bool SendPing(bool silent = false)
     {
         return SendProtocolMessage(SocketMessage.Create(SocketMessageTypes.Ping, new Dictionary<string, string>
         {
-            ["echo"] = "hello-tcp"
-        }));
+            ["echo"] = silent ? "keep-alive" : "hello-tcp"
+        }), silent);
     }
 
     public bool SendLogin(string email, string password)
@@ -145,26 +190,29 @@ public sealed class SocketClientService : IDisposable
         }));
     }
 
-    private bool SendProtocolMessage(SocketMessage msg)
+    private bool SendProtocolMessage(SocketMessage msg, bool silent = false)
     {
         if (!_connected || _channel == null)
         {
-            Log("שגיאה: יש להתחבר לשרת לפני שליחת הודעה.");
+            if (!silent) Log("שגיאה: יש להתחבר לשרת לפני שליחת הודעה.");
             return false;
         }
 
         try
         {
             bool sent = _channel.SendEncrypted(msg.ToJson());
-            if (sent)
-                Log($"[לקוח -> שרת] {msg.Type} (Id: {msg.MessageId[..8]}...)");
-            else
-                Log($"שגיאה בשליחת הודעה {msg.Type}.");
+            if (!silent)
+            {
+                if (sent)
+                    Log($"[לקוח -> שרת] {msg.Type} (Id: {msg.MessageId[..8]}...)");
+                else
+                    Log($"שגיאה בשליחת הודעה {msg.Type}.");
+            }
             return sent;
         }
         catch (Exception ex)
         {
-            Log($"שגיאת שליחה: {ex.Message}");
+            if (!silent) Log($"שגיאת שליחה: {ex.Message}");
             return false;
         }
     }
@@ -173,16 +221,13 @@ public sealed class SocketClientService : IDisposable
     {
         if (_connected && _channel != null)
         {
-            try
-            {
-                _channel.SendEncrypted(SocketMessage.Create(SocketMessageTypes.Logout).ToJson());
-            }
-            catch { }
+            try { _channel.SendEncrypted(SocketMessage.Create(SocketMessageTypes.Logout).ToJson()); }
+            catch (Exception ex) { Console.WriteLine($"[Client] Logout send: {ex.Message}"); }
         }
 
         _connected = false;
-        try { _channel?.Dispose(); } catch { }
-        try { _socket?.Dispose(); } catch { }
+        try { _channel?.Dispose(); } catch (Exception ex) { Console.WriteLine($"[Client] Dispose channel: {ex.Message}"); }
+        try { _socket?.Dispose(); } catch (Exception ex) { Console.WriteLine($"[Client] Dispose socket: {ex.Message}"); }
         _channel = null;
         _socket = null;
         OnConnectionChanged?.Invoke(false);

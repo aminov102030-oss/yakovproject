@@ -92,10 +92,6 @@ public sealed class ReplayGuard
                 if (kvp.Value < cutoff)
                     _seenIds.TryRemove(kvp.Key, out _);
             }
-
-            // מניעת גדילת יתר במקרה של הצפת מזהים חוקיים בחלון הזמן
-            if (_seenIds.Count > 10000)
-                _seenIds.Clear();
         }
 
         return true;

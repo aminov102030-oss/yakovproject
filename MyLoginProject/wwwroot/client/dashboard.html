@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>לוח בקרה אישי - OSI Simulator</title>
+    <title>לוח בקרה וסימולטור OSI</title>
     <script>
         if (window.location.protocol === 'file:' || window.location.port === '5500' || window.location.port === '5501') {
             window.location.replace('https://localhost:7261/client/dashboard.html');
@@ -11,12 +11,7 @@
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Assistant', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background-color: #f8fafc;
@@ -26,8 +21,6 @@
             display: flex;
             overflow-x: hidden;
         }
-
-        /* ── תפריט צדדי של הלקוח (Client Sidebar) ── */
         .sidebar {
             width: 280px;
             background: #ffffff;
@@ -36,18 +29,11 @@
             flex-direction: column;
             justify-content: space-between;
             position: fixed;
-            top: 0;
-            bottom: 0;
-            right: 0;
+            top: 0; bottom: 0; right: 0;
             z-index: 100;
             box-shadow: -2px 0 12px rgba(0, 0, 0, 0.03);
-            transition: all 0.3s;
         }
-
-        .sidebar-top {
-            padding: 24px 20px;
-        }
-
+        .sidebar-top { padding: 24px 20px; }
         .sidebar-brand-box {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
@@ -55,277 +41,99 @@
             padding: 18px 14px;
             text-align: center;
             margin-bottom: 24px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
         }
-
-        .osi-layers-icon {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            margin: 0 auto 12px auto;
-            align-items: center;
-            width: fit-content;
-        }
-
-        .osi-layers-icon span {
-            display: block;
-            height: 4px;
-            border-radius: 3px;
-            background: linear-gradient(90deg, #6366f1, #38bdf8);
-        }
-
+        .osi-layers-icon { display: flex; flex-direction: column; gap: 4px; margin: 0 auto 12px auto; align-items: center; width: fit-content; }
+        .osi-layers-icon span { display: block; height: 4px; border-radius: 3px; background: linear-gradient(90deg, #6366f1, #38bdf8); }
         .osi-layers-icon span:nth-child(1) { width: 30px; opacity: 0.6; }
         .osi-layers-icon span:nth-child(2) { width: 42px; opacity: 0.8; }
         .osi-layers-icon span:nth-child(3) { width: 54px; opacity: 1.0; background: linear-gradient(90deg, #4f46e5, #06b6d4); }
         .osi-layers-icon span:nth-child(4) { width: 42px; opacity: 0.8; }
         .osi-layers-icon span:nth-child(5) { width: 30px; opacity: 0.6; }
-
-        .brand-title-row {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-        }
-
+        .brand-title-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
         .brand-badge-o {
-            width: 32px;
-            height: 32px;
+            width: 32px; height: 32px;
             background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
-            border-radius: 9px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-family: 'Inter', sans-serif;
-            font-weight: 800;
-            font-size: 16px;
-            box-shadow: 0 3px 10px rgba(79, 70, 229, 0.25);
-            flex-shrink: 0;
+            border-radius: 9px; display: flex; align-items: center; justify-content: center;
+            color: white; font-family: 'Inter', sans-serif; font-weight: 800; font-size: 16px;
         }
-
-        .brand-text h2 {
-            font-family: 'Inter', 'Assistant', sans-serif;
-            font-size: 17px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.2px;
-            text-align: right;
-            line-height: 1.1;
-        }
-
-        .brand-text span {
-            font-size: 11px;
-            color: #64748b;
-            font-weight: 600;
-            display: block;
-            margin-top: 3px;
-        }
-
-        .menu-heading {
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.8px;
-            color: #94a3b8;
-            margin-bottom: 12px;
-            padding-right: 8px;
-        }
-
-        .sidebar-nav {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
+        .brand-text h2 { font-family: 'Inter', 'Assistant', sans-serif; font-size: 17px; font-weight: 800; color: #0f172a; line-height: 1.1; }
+        .brand-text span { font-size: 11px; color: #64748b; font-weight: 600; display: block; margin-top: 3px; }
+        .menu-heading { font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 12px; padding-right: 8px; }
+        .sidebar-nav { display: flex; flex-direction: column; gap: 6px; }
         .nav-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px 14px;
-            border-radius: 10px;
-            color: #475569;
-            font-size: 14px;
-            font-weight: 700;
-            transition: all 0.2s ease;
-            cursor: pointer;
-            border: 1px solid transparent;
-            background: transparent;
-            width: 100%;
-            text-align: right;
-            font-family: inherit;
+            display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px;
+            color: #475569; font-size: 14px; font-weight: 700; cursor: pointer;
+            border: 1px solid transparent; background: transparent; width: 100%; text-align: right; font-family: inherit;
         }
-
-        .nav-item:hover {
-            background: #f1f5f9;
-            color: #0f172a;
-        }
-
-        .nav-item.active {
-            background: #eef2ff;
-            color: #4f46e5;
-            font-weight: 700;
-            border-color: #e0e7ff;
-        }
-
-        .nav-icon {
-            font-size: 18px;
-            width: 24px;
-            display: flex;
-            justify-content: center;
-        }
-
-        .sidebar-bottom {
-            padding: 20px;
-            border-top: 1px solid #f1f5f9;
-            background: #fafafa;
-        }
-
-        .user-profile {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 14px;
-        }
-
+        .nav-item:hover { background: #f1f5f9; color: #0f172a; }
+        .nav-item.active { background: #eef2ff; color: #4f46e5; border-color: #e0e7ff; }
+        .nav-icon { font-size: 18px; width: 24px; display: flex; justify-content: center; }
+        .sidebar-bottom { padding: 20px; border-top: 1px solid #f1f5f9; background: #fafafa; }
+        .user-profile { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
         .user-avatar {
-            width: 38px;
-            height: 38px;
-            border-radius: 50%;
-            background: #e0e7ff;
-            color: #4f46e5;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 16px;
-            font-weight: 700;
-            border: 2px solid #ffffff;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.06);
+            width: 38px; height: 38px; border-radius: 50%; background: #e0e7ff; color: #4f46e5;
+            display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700;
         }
-
-        .user-info-text h4 {
-            font-size: 13px;
-            font-weight: 700;
-            color: #1e293b;
-        }
-
-        .user-info-text p {
-            font-size: 11px;
-            color: #3b82f6;
-            font-weight: 600;
-        }
-
+        .user-info-text h4 { font-size: 13px; font-weight: 700; color: #1e293b; }
+        .user-info-text p { font-size: 11px; color: #3b82f6; font-weight: 600; }
         .btn-logout {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            padding: 9px;
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            color: #ef4444;
-            font-size: 13px;
-            font-weight: 700;
-            cursor: pointer;
-            text-decoration: none;
-            transition: all 0.2s;
+            width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 9px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;
+            color: #ef4444; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none;
         }
+        .btn-logout:hover { background: #fef2f2; border-color: #fecaca; }
 
-        .btn-logout:hover {
-            background: #fef2f2;
-            border-color: #fecaca;
+        .main-wrapper { margin-right: 280px; flex: 1; padding: 36px 44px; display: flex; flex-direction: column; min-height: 100vh; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .client-welcome-box {
+            background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+            border-radius: 16px; padding: 24px 30px; color: white; margin-bottom: 24px; max-width: 1040px;
+            box-shadow: 0 10px 25px rgba(79, 70, 229, 0.2);
         }
-
-        /* ── אזור תוכן ראשי (Main Wrapper) ── */
-        .main-wrapper {
-            margin-right: 280px;
-            flex: 1;
-            padding: 36px 44px;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
+        .client-welcome-box h2 { font-size: 22px; margin-bottom: 6px; }
+        .card {
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
+            padding: 24px 28px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+            max-width: 1040px; margin-bottom: 24px;
         }
-
-        .page-header {
-            margin-bottom: 28px;
+        .sim-form { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+        .sim-input {
+            flex: 1; min-width: 240px; padding: 12px 16px; border: 1px solid #cbd5e1;
+            border-radius: 10px; font-size: 15px; font-family: inherit;
         }
-
-        .page-header h1 {
-            font-size: 26px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.3px;
-            margin-bottom: 6px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
+        .btn-primary {
+            padding: 12px 22px; background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+            color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 15px; cursor: pointer;
         }
-
-        .page-header p {
-            font-size: 14px;
-            color: #64748b;
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+        .layers-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 20px; }
+        .layer-column h4 { font-size: 15px; margin-bottom: 10px; color: #334155; }
+        .layer-step {
+            border: 1px solid #e2e8f0; border-right: 4px solid #4f46e5; border-radius: 10px;
+            padding: 10px 14px; margin-bottom: 10px; background: #f8fafc;
         }
-
-        .status-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 16px;
-            padding: 12px 32px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
-            max-width: 900px;
-            margin-bottom: 24px;
+        .layer-step.decap { border-right-color: #10b981; background: #f0fdf4; }
+        .layer-step-title { font-weight: 800; font-size: 14px; color: #0f172a; margin-bottom: 4px; }
+        .layer-step-header { font-family: Consolas, monospace; font-size: 12px; color: #4338ca; word-break: break-all; margin-bottom: 4px; direction: ltr; text-align: left; }
+        .layer-step-snap { font-family: Consolas, monospace; font-size: 11px; color: #475569; word-break: break-all; direction: ltr; text-align: left; }
+        .layer-step-desc { font-size: 12px; color: #64748b; margin-top: 4px; }
+        .data-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+        .data-table th, .data-table td { border: 1px solid #e2e8f0; padding: 10px 14px; text-align: right; font-size: 13px; }
+        .data-table th { background: #f8fafc; color: #475569; }
+        .btn-delete {
+            background: #fee2e2; color: #dc2626; border: 1px solid #fecaca;
+            padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 700;
         }
-
-        .status-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .status-table tr {
-            border-bottom: 1px solid #f1f5f9;
-        }
-
-        .status-table tr:last-child {
-            border-bottom: none;
-        }
-
-        .status-table td {
-            padding: 20px 8px;
-            font-size: 16px;
-            vertical-align: middle;
-        }
-
-        .status-label {
-            text-align: right;
-            color: #475569;
-            font-weight: 700;
-            width: 45%;
-        }
-
-        .status-value {
-            text-align: left;
-            font-weight: 700;
-            color: #0f172a;
-            font-family: 'Inter', 'Assistant', sans-serif;
-        }
-
-        .indicator {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .dot-wrapper {
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-
+        .btn-delete:hover { background: #dc2626; color: white; }
+        .status-table { width: 100%; border-collapse: collapse; }
+        .status-table tr { border-bottom: 1px solid #f1f5f9; }
+        .status-table tr:last-child { border-bottom: none; }
+        .status-table td { padding: 18px 8px; font-size: 16px; }
+        .status-label { text-align: right; color: #475569; font-weight: 700; width: 40%; }
+        .status-value { text-align: left; font-weight: 700; color: #0f172a; font-family: 'Inter', 'Assistant', sans-serif; }
+        .indicator { display: inline-flex; align-items: center; gap: 10px; }
+        .dot-wrapper { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
         .dot-wrapper.green { background: rgba(16, 185, 129, 0.18); }
         .dot-wrapper.red { background: rgba(239, 68, 68, 0.15); }
         .dot-core { width: 10px; height: 10px; border-radius: 50%; }
@@ -333,48 +141,18 @@
         .dot-core.red { background: #ef4444; }
         .text-green { color: #10b981; font-weight: 700; }
         .text-red { color: #ef4444; font-weight: 700; }
-
-        .client-welcome-box {
-            background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
-            border-radius: 16px;
-            padding: 24px 30px;
-            color: white;
-            margin-bottom: 24px;
-            max-width: 900px;
-            box-shadow: 0 10px 25px rgba(79, 70, 229, 0.2);
-        }
-
-        .client-welcome-box h2 {
-            font-size: 22px;
-            margin-bottom: 8px;
-        }
-
-        .client-welcome-box p {
-            font-size: 14px;
-            opacity: 0.9;
-        }
-
-        @media (max-width: 900px) {
-            .sidebar { width: 220px; }
-            .main-wrapper { margin-right: 220px; padding: 24px; }
-        }
-
-        @media (max-width: 680px) {
-            body { flex-direction: column; }
-            .sidebar { position: relative; width: 100%; border-left: none; border-bottom: 1px solid #e2e8f0; }
-            .main-wrapper { margin-right: 0; padding: 18px; }
-        }
+        .badge-ok { display: inline-block; padding: 3px 10px; border-radius: 99px; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 700; }
+        .badge-fail { display: inline-block; padding: 3px 10px; border-radius: 99px; background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 700; }
+        @media (max-width: 960px) { .layers-columns { grid-template-columns: 1fr; } .sidebar { width: 220px; } .main-wrapper { margin-right: 220px; padding: 24px; } }
+        @media (max-width: 680px) { body { flex-direction: column; } .sidebar { position: relative; width: 100%; border-left: none; } .main-wrapper { margin-right: 0; padding: 18px; } }
     </style>
 </head>
 <body>
 
-    <!-- ── סיידבר לקוח ── -->
     <aside class="sidebar">
         <div class="sidebar-top">
             <div class="sidebar-brand-box">
-                <div class="osi-layers-icon">
-                    <span></span><span></span><span></span><span></span><span></span>
-                </div>
+                <div class="osi-layers-icon"><span></span><span></span><span></span><span></span><span></span></div>
                 <div class="brand-title-row">
                     <div class="brand-badge-o">O</div>
                     <div class="brand-text">
@@ -386,9 +164,13 @@
 
             <div class="menu-heading">תפריט לקוח</div>
             <nav class="sidebar-nav">
-                <button class="nav-item active">
-                    <span class="nav-icon">📊</span>
-                    <span>לוח בקרה אישי</span>
+                <button class="nav-item active" onclick="switchTab('simulator', this)">
+                    <span class="nav-icon">🧩</span>
+                    <span>סימולטור 7 השכבות</span>
+                </button>
+                <button class="nav-item" onclick="switchTab('status', this)">
+                    <span class="nav-icon">📡</span>
+                    <span>סטטוס מערכת וסוקט</span>
                 </button>
             </nav>
         </div>
@@ -397,7 +179,7 @@
             <div class="user-profile">
                 <div class="user-avatar" id="avatarInitial">מ</div>
                 <div class="user-info-text">
-                    <h4 id="sidebarUserName">משתמש רגיל</h4>
+                    <h4 id="sidebarUserName">משתמש</h4>
                     <p>● לקוח מחובר</p>
                 </div>
             </div>
@@ -408,58 +190,107 @@
         </div>
     </aside>
 
-    <!-- ── תוכן מרכזי של הלקוח ── -->
     <main class="main-wrapper">
         <div class="client-welcome-box">
-            <h2 id="welcomeTitle">שלום, לקוח יקר! 👋</h2>
-            <p>ברוך הבא לאזור האישי שלך בסימולטור OSI. כאן תוכל לראות את סטטוס התקשורת מול השרת.</p>
+            <h2 id="welcomeTitle">שלום! 👋</h2>
+            <p>הזן הודעה כדי להריץ עטיפה מלאה (Encapsulation 7→1) ופתיחה (Decapsulation 1→7) דרך 7 שכבות מודל ה-OSI.</p>
         </div>
 
-        <header class="page-header">
-            <h1>📡 סטטוס תקשורת אישי</h1>
-            <p>מעקב אחר זמינות שרת התקשורת, חיבורי Socket ומצב המערכת</p>
-        </header>
+        <!-- טאב 1: סימולטור OSI והיסטוריה -->
+        <div id="tab-simulator" class="tab-content active">
+            <section class="card">
+                <h3 style="margin-bottom: 6px;">הרצת סימולציית חבילה</h3>
+                <p style="font-size: 13px; color: #64748b;">החבילה עוברת באופן פולימורפי ב-7 מחלקות השכבות (ApplicationLayer עד PhysicalLayer) ונשמרת בהיסטוריה שלך.</p>
+                <form class="sim-form" onsubmit="event.preventDefault(); runSimulation();">
+                    <input type="text" id="simInput" class="sim-input" maxlength="1024" placeholder="לדוגמה: Hello OSI Network!" required />
+                    <button type="submit" id="btnSimulate" class="btn-primary">הרץ סימולציה</button>
+                </form>
+                <div id="simSummary" style="margin-top: 14px; font-size: 14px;"></div>
+                <div class="layers-columns" id="simResultsContainer" style="display: none;">
+                    <div class="layer-column">
+                        <h4>↓ צד השולח – עטיפה (Encapsulation 7→1)</h4>
+                        <div id="encapSteps"></div>
+                    </div>
+                    <div class="layer-column">
+                        <h4>↑ צד המקבל – פתיחה (Decapsulation 1→7)</h4>
+                        <div id="decapSteps"></div>
+                    </div>
+                </div>
+            </section>
 
-        <section class="status-card">
-            <table class="status-table">
-                <tbody>
-                    <tr>
-                        <td class="status-value">
-                            <div class="indicator" id="socketIndicator">
-                                <span class="text-green" id="socketStatusText">פועל ומאזין</span>
-                                <div class="dot-wrapper green" id="socketDotWrapper">
-                                    <div class="dot-core green" id="socketDot"></div>
+            <section class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h3>היסטוריית הסימולציות שלי</h3>
+                    <button class="nav-item" style="width: auto; background: #eef2ff; color: #4f46e5;" onclick="loadHistory()">↻ רענן</button>
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 60px;">#</th>
+                            <th style="width: 130px;">ערוץ</th>
+                            <th>נתון מקורי</th>
+                            <th style="width: 120px;">שלמות</th>
+                            <th style="width: 160px;">תאריך</th>
+                            <th style="width: 90px;">פעולה</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyBody">
+                        <tr><td colspan="6" style="text-align: center; color: #64748b;">טוען היסטוריה...</td></tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+
+        <!-- טאב 2: סטטוס מערכת -->
+        <div id="tab-status" class="tab-content">
+            <section class="card">
+                <h3 style="margin-bottom: 12px;">סטטוס שרת התקשורת ומסד הנתונים</h3>
+                <table class="status-table">
+                    <tbody>
+                        <tr>
+                            <td class="status-value">
+                                <div class="indicator">
+                                    <span id="socketStatusText">בודק...</span>
+                                    <div class="dot-wrapper" id="socketDotWrapper"><div class="dot-core" id="socketDot"></div></div>
                                 </div>
-                            </div>
-                        </td>
-                        <td class="status-label">סטטוס שרת (Socket)</td>
-                    </tr>
-                    <tr>
-                        <td class="status-value" id="protocolVal">WebSocket (TCP)</td>
-                        <td class="status-label">פרוטוקול תקשורת</td>
-                    </tr>
-                    <tr>
-                        <td class="status-value">
-                            <div class="indicator" id="dbIndicator">
-                                <span class="text-green" id="dbStatusText">מחובר ותקין</span>
-                                <div class="dot-wrapper green" id="dbDotWrapper">
-                                    <div class="dot-core green" id="dbDot"></div>
+                            </td>
+                            <td class="status-label">סטטוס שרת (TCP Socket)</td>
+                        </tr>
+                        <tr>
+                            <td class="status-value" id="protocolVal">טוען...</td>
+                            <td class="status-label">פרוטוקול תקשורת</td>
+                        </tr>
+                        <tr>
+                            <td class="status-value">
+                                <div class="indicator">
+                                    <span id="dbStatusText">בודק...</span>
+                                    <div class="dot-wrapper" id="dbDotWrapper"><div class="dot-core" id="dbDot"></div></div>
                                 </div>
-                            </div>
-                        </td>
-                        <td class="status-label">מצב מסד נתונים</td>
-                    </tr>
-                    <tr>
-                        <td class="status-value" id="portVal" style="font-size: 20px; font-weight: 800;">...</td>
-                        <td class="status-label">פורט ווב / פורט סוקטים</td>
-                    </tr>
-                </tbody>
-            </table>
-        </section>
+                            </td>
+                            <td class="status-label">מצב מסד נתונים (PostgreSQL)</td>
+                        </tr>
+                        <tr>
+                            <td class="status-value" id="portVal" style="font-size: 18px; font-weight: 800;">טוען...</td>
+                            <td class="status-label">פורט ווב / פורט סוקטים</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
     </main>
 
     <script>
         const API_BASE = '';
+
+        function switchTab(name, btn) {
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            const target = document.getElementById(`tab-${name}`);
+            if (target) target.classList.add('active');
+            if (name === 'status') fetchSystemStatus();
+            if (name === 'simulator') loadHistory();
+        }
 
         async function loadProfile() {
             try {
@@ -469,7 +300,6 @@
                     return;
                 }
                 if (!res.ok) return;
-
                 const profile = await res.json();
                 const displayName = profile.fullname || profile.email || 'משתמש';
                 document.getElementById('sidebarUserName').textContent = displayName;
@@ -483,64 +313,186 @@
         async function logout() {
             try {
                 await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'same-origin' });
-            } catch { }
+            } catch (err) {
+                console.warn("Logout error:", err);
+            }
             sessionStorage.clear();
             window.location.href = '/client/login.html';
+        }
+
+        function renderLayerStep(step, isDecap) {
+            const card = document.createElement('div');
+            card.className = isDecap ? 'layer-step decap' : 'layer-step';
+
+            const title = document.createElement('div');
+            title.className = 'layer-step-title';
+            title.textContent = `שכבה ${step.layerNumber}: ${step.layerName} (${step.protocol})`;
+            card.appendChild(title);
+
+            const hdr = document.createElement('div');
+            hdr.className = 'layer-step-header';
+            hdr.textContent = `${isDecap ? 'הוסרה כותרת' : 'כותרת'}: ${step.headerAddedOrRemoved}`;
+            card.appendChild(hdr);
+
+            const snap = document.createElement('div');
+            snap.className = 'layer-step-snap';
+            snap.textContent = step.dataSnapshot;
+            card.appendChild(snap);
+
+            const desc = document.createElement('div');
+            desc.className = 'layer-step-desc';
+            desc.textContent = step.explanation;
+            card.appendChild(desc);
+
+            return card;
+        }
+
+        async function runSimulation() {
+            const input = document.getElementById('simInput');
+            const btn = document.getElementById('btnSimulate');
+            const dataText = input.value.trim();
+            if (!dataText) return;
+
+            btn.disabled = true;
+            btn.textContent = 'מריץ...';
+            try {
+                const res = await fetch(`${API_BASE}/api/client/simulate`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ data: dataText })
+                });
+                if (res.status === 401) { window.location.href = '/client/login.html'; return; }
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok || !body.success) {
+                    alert(body.message || 'שגיאה בהרצת הסימולציה.');
+                    return;
+                }
+
+                const sim = body.simulation;
+                const summary = document.getElementById('simSummary');
+                summary.replaceChildren();
+                const badge = document.createElement('span');
+                badge.className = sim.integrityVerified ? 'badge-ok' : 'badge-fail';
+                badge.textContent = sim.integrityVerified
+                    ? `✓ שלמות אומתה (סימולציה #${body.id}) – המידע שוחזר זהה למקור`
+                    : `✗ כשל בשלמות החבילה`;
+                summary.appendChild(badge);
+
+                const encap = document.getElementById('encapSteps');
+                const decap = document.getElementById('decapSteps');
+                encap.replaceChildren();
+                decap.replaceChildren();
+                (sim.encapsulationSteps || []).forEach(s => encap.appendChild(renderLayerStep(s, false)));
+                (sim.decapsulationSteps || []).forEach(s => decap.appendChild(renderLayerStep(s, true)));
+                document.getElementById('simResultsContainer').style.display = 'grid';
+
+                loadHistory();
+            } catch (err) {
+                alert('שגיאת תקשורת מול השרת.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'הרץ סימולציה';
+            }
+        }
+
+        async function loadHistory() {
+            const tbody = document.getElementById('historyBody');
+            try {
+                const res = await fetch(`${API_BASE}/api/client/simulations`, { credentials: 'same-origin' });
+                if (res.status === 401) { window.location.href = '/client/login.html'; return; }
+                if (!res.ok) return;
+                const items = await res.json();
+                tbody.replaceChildren();
+
+                if (!items || items.length === 0) {
+                    const tr = document.createElement('tr');
+                    const td = document.createElement('td');
+                    td.colSpan = 6;
+                    td.style.textAlign = 'center';
+                    td.style.color = '#64748b';
+                    td.textContent = 'עדיין לא הורצו סימולציות.';
+                    tr.appendChild(td);
+                    tbody.appendChild(tr);
+                    return;
+                }
+
+                items.forEach(item => {
+                    const tr = document.createElement('tr');
+                    const cells = [
+                        `#${item.id}`,
+                        item.sourceChannel === 'TCP_SOCKET' ? 'TCP Socket מוצפן' : 'פורטל Web',
+                        item.inputData,
+                        item.integrityVerified ? '✓ תקין' : '✗ שגיאה',
+                        new Date(item.createdAt).toLocaleString('he-IL')
+                    ];
+                    cells.forEach(text => {
+                        const td = document.createElement('td');
+                        td.textContent = text;
+                        tr.appendChild(td);
+                    });
+
+                    const tdAction = document.createElement('td');
+                    const delBtn = document.createElement('button');
+                    delBtn.className = 'btn-delete';
+                    delBtn.textContent = 'מחק';
+                    delBtn.addEventListener('click', () => deleteSimulation(item.id));
+                    tdAction.appendChild(delBtn);
+                    tr.appendChild(tdAction);
+                    tbody.appendChild(tr);
+                });
+            } catch (err) {
+                console.warn('History error:', err);
+            }
+        }
+
+        async function deleteSimulation(id) {
+            if (!confirm(`למחוק את סימולציה #${id}?`)) return;
+            try {
+                const res = await fetch(`${API_BASE}/api/client/simulations/${id}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin'
+                });
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok) alert(body.message || 'שגיאה במחיקה');
+                loadHistory();
+            } catch {
+                alert('שגיאת תקשורת במחיקה.');
+            }
         }
 
         async function fetchSystemStatus() {
             try {
                 const res = await fetch(`${API_BASE}/api/system/status`, { credentials: 'same-origin' });
-                if (res.status === 401) {
-                    window.location.href = '/client/login.html';
-                    return;
-                }
+                if (res.status === 401) { window.location.href = '/client/login.html'; return; }
                 if (!res.ok) return;
                 const data = await res.json();
 
                 const socketText = document.getElementById('socketStatusText');
                 const socketDot = document.getElementById('socketDot');
                 const socketDotWrapper = document.getElementById('socketDotWrapper');
-
-                if (data.socketRunning) {
-                    socketText.textContent = data.socketStatus || "פועל ומאזין";
-                    socketText.className = "text-green";
-                    socketDot.className = "dot-core green";
-                    socketDotWrapper.className = "dot-wrapper green";
-                } else {
-                    socketText.textContent = data.socketStatus || "לא פעיל";
-                    socketText.className = "text-red";
-                    socketDot.className = "dot-core red";
-                    socketDotWrapper.className = "dot-wrapper red";
-                }
+                socketText.textContent = data.socketStatus || (data.socketRunning ? 'פועל ומאזין' : 'כבוי');
+                socketText.className = data.socketRunning ? 'text-green' : 'text-red';
+                socketDot.className = data.socketRunning ? 'dot-core green' : 'dot-core red';
+                socketDotWrapper.className = data.socketRunning ? 'dot-wrapper green' : 'dot-wrapper red';
 
                 const dbText = document.getElementById('dbStatusText');
                 const dbDot = document.getElementById('dbDot');
                 const dbDotWrapper = document.getElementById('dbDotWrapper');
+                dbText.textContent = data.dbStatus || (data.dbConnected ? 'מחובר ותקין' : 'שגיאת חיבור');
+                dbText.className = data.dbConnected ? 'text-green' : 'text-red';
+                dbDot.className = data.dbConnected ? 'dot-core green' : 'dot-core red';
+                dbDotWrapper.className = data.dbConnected ? 'dot-wrapper green' : 'dot-wrapper red';
 
-                if (data.dbConnected) {
-                    dbText.textContent = data.dbStatus || "מחובר ותקין";
-                    dbText.className = "text-green";
-                    dbDot.className = "dot-core green";
-                    dbDotWrapper.className = "dot-wrapper green";
-                } else {
-                    dbText.textContent = data.dbStatus || "שגיאת חיבור";
-                    dbText.className = "text-red";
-                    dbDot.className = "dot-core red";
-                    dbDotWrapper.className = "dot-wrapper red";
-                }
-
-                document.getElementById('protocolVal').textContent = data.protocol || "HTTPS + TCP Socket";
-                const webPort = data.listenPort || window.location.port || "7261";
-                const sockPort = data.socketPort || 9000;
-                const activeClients = data.activeSocketClients ?? 0;
-                document.getElementById('portVal').textContent = `Web: ${webPort} | TCP: ${sockPort} (מחוברים: ${activeClients})`;
+                document.getElementById('protocolVal').textContent = data.protocol || 'TCP Socket (RSA-PSS + AES-256-GCM)';
+                document.getElementById('portVal').textContent = `Web: ${data.listenPort} | TCP: ${data.socketPort} (מחוברים: ${data.activeSocketClients ?? 0})`;
             } catch (err) {
-                console.warn("Client status fetch error:", err);
+                console.warn('Status fetch error:', err);
             }
         }
 
         loadProfile();
+        loadHistory();
         fetchSystemStatus();
         setInterval(fetchSystemStatus, 4000);
     </script>

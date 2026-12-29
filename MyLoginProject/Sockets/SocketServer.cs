@@ -1,5 +1,7 @@
+using System.Net;
 using System.Security.Cryptography;
 using OsiNetworkCore;
+using OsiNetworkCore.OsiModel;
 using MyLoginProject.Data;
 using MyLoginProject.Services;
 
@@ -7,11 +9,17 @@ namespace MyLoginProject.Sockets;
 
 /// <summary>
 /// שרת TCP Socket מקבילי המשתמש ב-MySocket, לולאת Accept על Thread ייעודי,
-/// ClientHandler ב-Thread נפרד לכל לקוח, ורשימת לקוחות מוגנת ב-lock.
+/// ClientHandler ב-Thread נפרד לכל לקוח, הגבלת DoS (סה"כ ולכל IP), ורשימת לקוחות מוגנת ב-lock.
 /// </summary>
 public sealed class SocketServer : IDisposable
 {
+    public const int MaxTotalClients = 50;
+    public const int MaxClientsPerIp = 5;
+
     private readonly int _port;
+    private readonly UserRepository _users;
+    private readonly SimulationRepository _simulations;
+    private readonly OsiSimulatorProcessor _osiProcessor;
     private readonly DatabaseContext _db;
     private readonly AuthService _auth;
     private readonly RSA _serverRsa;
@@ -30,6 +38,7 @@ public sealed class SocketServer : IDisposable
     public bool IsRunning => _isRunning;
     public int Port => _port;
     public long TotalMessagesProcessed => Interlocked.Read(ref _totalMessagesProcessed);
+    public string ServerFingerprint { get; }
 
     public int ActiveClientsCount
     {
@@ -42,12 +51,19 @@ public sealed class SocketServer : IDisposable
         }
     }
 
-    public string ServerFingerprint { get; }
-
-    public SocketServer(IConfiguration config, DatabaseContext db, AuthService auth)
+    public SocketServer(
+        IConfiguration config,
+        DatabaseContext db,
+        UserRepository users,
+        SimulationRepository simulations,
+        OsiSimulatorProcessor osiProcessor,
+        AuthService auth)
     {
         _port = int.TryParse(config["SocketPort"], out int p) ? p : 9000;
         _db = db;
+        _users = users;
+        _simulations = simulations;
+        _osiProcessor = osiProcessor;
         _auth = auth;
         _serverRsa = LoadOrCreateServerIdentity(config);
         ServerFingerprint = EncryptedChannel.ComputePublicKeyFingerprint(_serverRsa);
@@ -112,7 +128,7 @@ public sealed class SocketServer : IDisposable
             Name = "SocketServer-AcceptLoop"
         };
         _acceptThread.Start();
-        Console.WriteLine($"[SocketServer] מאזין לחיבורי TCP מוצפנים (RSA + AES-GCM) בפורט {_port}.");
+        Console.WriteLine($"[SocketServer] מאזין לחיבורי TCP מוצפנים (RSA-PSS + AES-256-GCM) בפורט {_port}.");
         Console.WriteLine($"[SocketServer] טביעת אצבע מאומתת (SHA-256 Pin): {ServerFingerprint}");
     }
 
@@ -127,22 +143,36 @@ public sealed class SocketServer : IDisposable
                 continue;
             }
 
-            int clientId = Interlocked.Increment(ref _nextClientId);
-            var handler = new ClientHandler(
-                clientId,
-                clientSocket,
-                _serverRsa,
-                this,
-                _db,
-                _auth,
-                _replayGuard);
+            string remoteIp = (clientSocket.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "unknown";
 
+            // הגנת DoS: הגבלת מספר החיבורים הכולל ומספר החיבורים מכל IP לפני פתיחת Thread או RSA
             lock (_clientsLock)
             {
-                _clients.Add(handler);
-            }
+                int ipCount = _clients.Count(c => c.RemoteIp == remoteIp);
+                if (_clients.Count >= MaxTotalClients || ipCount >= MaxClientsPerIp)
+                {
+                    Console.WriteLine($"[SocketServer DoS Guard] חיבור מ-{remoteIp} נדחה (סה\"כ: {_clients.Count}/{MaxTotalClients}, מ-IP: {ipCount}/{MaxClientsPerIp}).");
+                    clientSocket.Dispose();
+                    continue;
+                }
 
-            handler.Start();
+                int clientId = Interlocked.Increment(ref _nextClientId);
+                var handler = new ClientHandler(
+                    clientId,
+                    clientSocket,
+                    remoteIp,
+                    _serverRsa,
+                    this,
+                    _db,
+                    _users,
+                    _simulations,
+                    _osiProcessor,
+                    _auth,
+                    _replayGuard);
+
+                _clients.Add(handler);
+                handler.Start();
+            }
         }
     }
 
@@ -172,7 +202,7 @@ public sealed class SocketServer : IDisposable
         if (!_isRunning) return;
         _isRunning = false;
 
-        try { _listenerSocket?.Close(); } catch { }
+        try { _listenerSocket?.Close(); } catch (Exception ex) { Console.WriteLine($"[SocketServer] Stop Close: {ex.Message}"); }
         _listenerSocket?.Dispose();
         _listenerSocket = null;
 

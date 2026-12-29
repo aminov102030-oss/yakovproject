@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,22 +8,26 @@ namespace OsiNetworkCore;
 
 /// <summary>
 /// ערוץ תקשורת מוצפן ומאומת זהות מעל MySocket:
-/// 1. אימות זהות השרת (Server Identity Pinning): השרת חותם דיגיטלית (RSA-PSS SHA-256) על האתגר (Nonce)
-///    ששלח הלקוח, והלקוח מאמת הן את טביעת האצבע (SHA-256) של המפתח הציבורי והן את החתימה נגד MITM.
+/// 1. אימות זהות השרת (Server Identity Pinning + RSA-PSS SHA-256 על Client Nonce).
 /// 2. החלפת מפתח סימטרי מאובטחת באמצעות RSA-2048 (OAEP SHA-256) קשורה ל-Nonce של הסשן.
-/// 3. הצפנת כל הודעה באמצעות AES-256-GCM (12B Nonce + 16B Auth Tag + AAD).
+/// 3. הצפנת כל הודעה באמצעות AES-256-GCM עם מונה רצף עולה (Sequence Number) בתוך ה-AAD למניעת Replay ושיבוש סדר.
+/// מבנה מסגרת: [12B Nonce][8B BigEndian Seq][16B Auth Tag][Ciphertext]
 /// </summary>
 public sealed class EncryptedChannel : IDisposable
 {
-    private const int AesKeySizeBytes = 32; // 256-bit AES
-    private const int NonceSizeBytes = 12;  // 96-bit GCM nonce
-    private const int TagSizeBytes = 16;    // 128-bit GCM auth tag
+    private const int AesKeySizeBytes = 32;  // 256-bit AES
+    private const int NonceSizeBytes = 12;   // 96-bit GCM nonce
+    private const int SeqSizeBytes = 8;      // 64-bit monotonic sequence number
+    private const int TagSizeBytes = 16;     // 128-bit GCM auth tag
+    private const int HeaderSizeBytes = NonceSizeBytes + SeqSizeBytes + TagSizeBytes;
     private const int HandshakeNonceBytes = 32;
-    private static readonly byte[] GcmAssociatedData = Encoding.ASCII.GetBytes("OSI-AES-GCM-v2");
+    private static readonly byte[] GcmProtocolTag = Encoding.ASCII.GetBytes("OSI-AES-GCM-v3");
 
     private readonly MySocket _socket;
     private readonly byte[] _aesKey;
     private readonly object _sendLock = new();
+    private long _sendSeq;
+    private long _expectedRecvSeq;
     private bool _disposed;
 
     public static string IdentityDirectory =>
@@ -56,17 +61,23 @@ public sealed class EncryptedChannel : IDisposable
             string fp = File.ReadAllText(DefaultFingerprintPath).Trim();
             return string.IsNullOrWhiteSpace(fp) ? null : fp;
         }
-        catch
+        catch (Exception ex)
         {
+            Console.WriteLine($"[EncryptedChannel] לא ניתן לקרוא קובץ טביעת אצבע: {ex.Message}");
             return null;
         }
     }
 
+    private static byte[] BuildAad(long seq)
+    {
+        byte[] aad = new byte[GcmProtocolTag.Length + SeqSizeBytes];
+        Buffer.BlockCopy(GcmProtocolTag, 0, aad, 0, GcmProtocolTag.Length);
+        BinaryPrimitives.WriteInt64BigEndian(aad.AsSpan(GcmProtocolTag.Length, SeqSizeBytes), seq);
+        return aad;
+    }
+
     /// <summary>
-    /// לחיצת יד בצד השרת:
-    /// 1. קבלת אתגר (Client Nonce) מהלקוח.
-    /// 2. שליחת מפתח ציבורי + חתימת RSA-PSS על (ClientNonce || PublicKey).
-    /// 3. פענוח מפתח AES-256 ואימות התאמת ClientNonce.
+    /// לחיצת יד בצד השרת: מקבלת אתגר לקוח, חותמת ב-RSA-PSS ומפענחת מפתח AES-256.
     /// </summary>
     public static EncryptedChannel PerformServerHandshake(MySocket clientSocket, RSA serverRsa)
     {
@@ -108,10 +119,7 @@ public sealed class EncryptedChannel : IDisposable
     }
 
     /// <summary>
-    /// לחיצת יד מאומתת בצד הלקוח:
-    /// 1. שליחת אתגר אקראי (Client Nonce).
-    /// 2. קבלת מפתח ציבורי וחתימה, אימות Pinning מול טביעת האצבע הצפויה של השרת ואימות חתימת RSA-PSS.
-    /// 3. יצירת מפתח AES-256 ושליחת (AESKey || ClientNonce) מוצפן במפתח המאומת של השרת.
+    /// לחיצת יד מאומתת בצד הלקוח: Pinning של טביעת האצבע + אימות חתימת RSA-PSS + שליחת מפתח AES-256.
     /// </summary>
     public static EncryptedChannel PerformClientHandshake(MySocket socket, string expectedServerFingerprint)
     {
@@ -131,7 +139,6 @@ public sealed class EncryptedChannel : IDisposable
         if (serverPublicKeyDer == null || serverPublicKeyDer.Length == 0 || signature == null || signature.Length == 0)
             throw new IOException("לא התקבלו פרטי זהות מלאים מהשרת.");
 
-        // 1. אימות Pinning של טביעת האצבע הציבורית של השרת נגד MITM
         string actualFingerprint = ComputePublicKeyFingerprint(serverPublicKeyDer);
         byte[] expectedBytes = Encoding.ASCII.GetBytes(normalizedExpected);
         byte[] actualBytes = Encoding.ASCII.GetBytes(actualFingerprint);
@@ -141,7 +148,6 @@ public sealed class EncryptedChannel : IDisposable
                 $"אימות זהות השרת נכשל (חשד להתחזות MITM): טביעת האצבע של השרת ({actualFingerprint[..12]}...) אינה תואמת לצפויה ({normalizedExpected[..12]}...).");
         }
 
-        // 2. ייבוא המפתח ואימות חתימת ה-RSA-PSS על האתגר של הלקוח (הוכחת בעלות על המפתח הפרטי)
         using var serverPublicRsa = RSA.Create();
         serverPublicRsa.ImportSubjectPublicKeyInfo(serverPublicKeyDer, out _);
         if (serverPublicRsa.KeySize < 2048)
@@ -154,7 +160,6 @@ public sealed class EncryptedChannel : IDisposable
         if (!serverPublicRsa.VerifyData(signedPayload, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pss))
             throw new CryptographicException("אימות זהות השרת נכשל: חתימת ה-RSA על אתגר החיבור אינה תקינה.");
 
-        // 3. הצפנת מפתח סשן AES-256 + ClientNonce ושליחה לשרת
         byte[] aesKey = RandomNumberGenerator.GetBytes(AesKeySizeBytes);
         byte[] keyPayload = new byte[AesKeySizeBytes + HandshakeNonceBytes];
         Buffer.BlockCopy(aesKey, 0, keyPayload, 0, AesKeySizeBytes);
@@ -173,56 +178,68 @@ public sealed class EncryptedChannel : IDisposable
     }
 
     /// <summary>
-    /// הצפנה ושליחת הודעה מאומתת באמצעות AES-256-GCM:
-    /// [12B Nonce][16B Auth Tag][Ciphertext]
+    /// הצפנה ושליחת הודעה מאומתת באמצעות AES-256-GCM עם מונה רצף מונוטוני עולה בתוך ה-AAD.
     /// </summary>
     public bool SendEncrypted(string plaintext)
     {
         if (_disposed || !_socket.Connected) return false;
 
-        byte[] plainBytes = Encoding.UTF8.GetBytes(plaintext);
-        byte[] nonce = RandomNumberGenerator.GetBytes(NonceSizeBytes);
-        byte[] tag = new byte[TagSizeBytes];
-        byte[] cipher = new byte[plainBytes.Length];
-
-        using (var aes = new AesGcm(_aesKey, TagSizeBytes))
-        {
-            aes.Encrypt(nonce, plainBytes, cipher, tag, GcmAssociatedData);
-        }
-
-        byte[] frame = new byte[NonceSizeBytes + TagSizeBytes + cipher.Length];
-        Buffer.BlockCopy(nonce, 0, frame, 0, NonceSizeBytes);
-        Buffer.BlockCopy(tag, 0, frame, NonceSizeBytes, TagSizeBytes);
-        Buffer.BlockCopy(cipher, 0, frame, NonceSizeBytes + TagSizeBytes, cipher.Length);
-
         lock (_sendLock)
         {
-            return _socket.SendFrame(frame);
+            long seq = _sendSeq;
+            byte[] plainBytes = Encoding.UTF8.GetBytes(plaintext);
+            byte[] nonce = RandomNumberGenerator.GetBytes(NonceSizeBytes);
+            byte[] tag = new byte[TagSizeBytes];
+            byte[] cipher = new byte[plainBytes.Length];
+            byte[] aad = BuildAad(seq);
+
+            using (var aes = new AesGcm(_aesKey, TagSizeBytes))
+            {
+                aes.Encrypt(nonce, plainBytes, cipher, tag, aad);
+            }
+
+            byte[] frame = new byte[HeaderSizeBytes + cipher.Length];
+            Buffer.BlockCopy(nonce, 0, frame, 0, NonceSizeBytes);
+            BinaryPrimitives.WriteInt64BigEndian(frame.AsSpan(NonceSizeBytes, SeqSizeBytes), seq);
+            Buffer.BlockCopy(tag, 0, frame, NonceSizeBytes + SeqSizeBytes, TagSizeBytes);
+            Buffer.BlockCopy(cipher, 0, frame, HeaderSizeBytes, cipher.Length);
+
+            if (!_socket.SendFrame(frame))
+                return false;
+
+            _sendSeq = checked(seq + 1);
+            return true;
         }
     }
 
     /// <summary>
-    /// קבלת מסגרת מוצפנת, אימות תקינותה (Tag + AAD) ופענוחה.
+    /// קבלת מסגרת מוצפנת, בדיקת מונה הרצף העולה (Anti-Replay) ופענוח מאומת (Tag + AAD).
     /// </summary>
     public string? ReceiveEncrypted()
     {
         if (_disposed) return null;
 
         byte[]? frame = _socket.ReceiveFrame();
-        if (frame == null || frame.Length < NonceSizeBytes + TagSizeBytes)
+        if (frame == null || frame.Length < HeaderSizeBytes)
             return null;
 
         ReadOnlySpan<byte> span = frame;
         ReadOnlySpan<byte> nonce = span.Slice(0, NonceSizeBytes);
-        ReadOnlySpan<byte> tag = span.Slice(NonceSizeBytes, TagSizeBytes);
-        ReadOnlySpan<byte> cipher = span.Slice(NonceSizeBytes + TagSizeBytes);
+        long receivedSeq = BinaryPrimitives.ReadInt64BigEndian(span.Slice(NonceSizeBytes, SeqSizeBytes));
+        ReadOnlySpan<byte> tag = span.Slice(NonceSizeBytes + SeqSizeBytes, TagSizeBytes);
+        ReadOnlySpan<byte> cipher = span.Slice(HeaderSizeBytes);
 
+        if (receivedSeq != _expectedRecvSeq)
+            throw new CryptographicException($"זוהתה חבילה חוזרת או מחוץ לסדר (צפוי {_expectedRecvSeq}, התקבל {receivedSeq}).");
+
+        byte[] aad = BuildAad(receivedSeq);
         byte[] plain = new byte[cipher.Length];
         using (var aes = new AesGcm(_aesKey, TagSizeBytes))
         {
-            aes.Decrypt(nonce, cipher, tag, plain, GcmAssociatedData);
+            aes.Decrypt(nonce, cipher, tag, plain, aad);
         }
 
+        _expectedRecvSeq = checked(receivedSeq + 1);
         return Encoding.UTF8.GetString(plain);
     }
 
