@@ -19,4 +19,11 @@ public record ForgotPasswordRequest(string Email);
 public record VerifyResetCodeRequest(string Email, string Code);
 public record ResetPasswordRequest(string Email, string Code, string NewPassword);
 public record UpdateRoleRequest(string Role);
-public record SimulateRequest(string Data);
+public record SimulateRequest(
+    string Data,
+    string? Protocol = "HTTPS",
+    string? Medium = "Ethernet",
+    bool UseHandshake = true,
+    string? SourceIp = "192.168.1.10",
+    string? DestinationIp = "93.184.216.34"
+);

@@ -9,22 +9,70 @@
             window.location.replace('https://localhost:7261/client/dashboard.html');
         }
     </script>
-    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --bg-body: #f8fafc;
+            --bg-card: #ffffff;
+            --bg-soft: #f1f5f9;
+            --bg-subtle: #f8fafc;
+            --bg-mono: #0f172a;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --text-sub: #475569;
+            --text-mono: #e2e8f0;
+            --border: #e2e8f0;
+            --border-strong: #cbd5e1;
+            --accent: #4f46e5;
+            --accent-2: #06b6d4;
+            --accent-soft: #eef2ff;
+            --accent-border: #c7d2fe;
+            --success-bg: #dcfce7;
+            --success-text: #166534;
+            --danger-bg: #fee2e2;
+            --danger-text: #991b1b;
+            --shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+        }
+
+        body.dark-theme {
+            --bg-body: #0b1120;
+            --bg-card: #111827;
+            --bg-soft: #1e293b;
+            --bg-subtle: #0f172a;
+            --bg-mono: #020617;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --text-sub: #cbd5e1;
+            --text-mono: #e2e8f0;
+            --border: #1e293b;
+            --border-strong: #334155;
+            --accent: #6366f1;
+            --accent-2: #22d3ee;
+            --accent-soft: rgba(99, 102, 241, 0.16);
+            --accent-border: rgba(99, 102, 241, 0.45);
+            --success-bg: rgba(16, 185, 129, 0.18);
+            --success-text: #6ee7b7;
+            --danger-bg: rgba(239, 68, 68, 0.18);
+            --danger-text: #fca5a5;
+            --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+        }
+
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Assistant', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f8fafc;
-            color: #0f172a;
+            background-color: var(--bg-body);
+            color: var(--text-main);
             direction: rtl;
             min-height: 100vh;
             display: flex;
             overflow-x: hidden;
+            transition: background-color 0.2s, color 0.2s;
         }
+
         .sidebar {
-            width: 280px;
-            background: #ffffff;
-            border-left: 1px solid #e2e8f0;
+            width: 270px;
+            background: var(--bg-card);
+            border-left: 1px solid var(--border);
             display: flex;
             flex-direction: column;
             justify-content: space-between;
@@ -33,22 +81,22 @@
             z-index: 100;
             box-shadow: -2px 0 12px rgba(0, 0, 0, 0.03);
         }
-        .sidebar-top { padding: 24px 20px; }
+        .sidebar-top { padding: 24px 18px; }
         .sidebar-brand-box {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
             border-radius: 16px;
-            padding: 18px 14px;
+            padding: 16px 12px;
             text-align: center;
-            margin-bottom: 24px;
+            margin-bottom: 22px;
         }
-        .osi-layers-icon { display: flex; flex-direction: column; gap: 4px; margin: 0 auto 12px auto; align-items: center; width: fit-content; }
+        .osi-layers-icon { display: flex; flex-direction: column; gap: 4px; margin: 0 auto 10px auto; align-items: center; width: fit-content; }
         .osi-layers-icon span { display: block; height: 4px; border-radius: 3px; background: linear-gradient(90deg, #6366f1, #38bdf8); }
-        .osi-layers-icon span:nth-child(1) { width: 30px; opacity: 0.6; }
-        .osi-layers-icon span:nth-child(2) { width: 42px; opacity: 0.8; }
-        .osi-layers-icon span:nth-child(3) { width: 54px; opacity: 1.0; background: linear-gradient(90deg, #4f46e5, #06b6d4); }
-        .osi-layers-icon span:nth-child(4) { width: 42px; opacity: 0.8; }
-        .osi-layers-icon span:nth-child(5) { width: 30px; opacity: 0.6; }
+        .osi-layers-icon span:nth-child(1) { width: 28px; opacity: 0.6; }
+        .osi-layers-icon span:nth-child(2) { width: 40px; opacity: 0.8; }
+        .osi-layers-icon span:nth-child(3) { width: 52px; opacity: 1.0; background: linear-gradient(90deg, #4f46e5, #06b6d4); }
+        .osi-layers-icon span:nth-child(4) { width: 40px; opacity: 0.8; }
+        .osi-layers-icon span:nth-child(5) { width: 28px; opacity: 0.6; }
         .brand-title-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
         .brand-badge-o {
             width: 32px; height: 32px;
@@ -56,82 +104,441 @@
             border-radius: 9px; display: flex; align-items: center; justify-content: center;
             color: white; font-family: 'Inter', sans-serif; font-weight: 800; font-size: 16px;
         }
-        .brand-text h2 { font-family: 'Inter', 'Assistant', sans-serif; font-size: 17px; font-weight: 800; color: #0f172a; line-height: 1.1; }
-        .brand-text span { font-size: 11px; color: #64748b; font-weight: 600; display: block; margin-top: 3px; }
-        .menu-heading { font-size: 11px; font-weight: 700; color: #94a3b8; margin-bottom: 12px; padding-right: 8px; }
+        .brand-text h2 { font-family: 'Inter', 'Assistant', sans-serif; font-size: 17px; font-weight: 800; color: var(--text-main); line-height: 1.1; }
+        .brand-text span { font-size: 11px; color: var(--text-muted); font-weight: 600; display: block; margin-top: 3px; }
+        .menu-heading { font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 10px; padding-right: 8px; }
         .sidebar-nav { display: flex; flex-direction: column; gap: 6px; }
         .nav-item {
-            display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px;
-            color: #475569; font-size: 14px; font-weight: 700; cursor: pointer;
+            display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 10px;
+            color: var(--text-sub); font-size: 14px; font-weight: 700; cursor: pointer;
             border: 1px solid transparent; background: transparent; width: 100%; text-align: right; font-family: inherit;
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
         }
-        .nav-item:hover { background: #f1f5f9; color: #0f172a; }
-        .nav-item.active { background: #eef2ff; color: #4f46e5; border-color: #e0e7ff; }
+        .nav-item:hover { background: var(--bg-soft); color: var(--text-main); }
+        .nav-item.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
         .nav-icon { font-size: 18px; width: 24px; display: flex; justify-content: center; }
-        .sidebar-bottom { padding: 20px; border-top: 1px solid #f1f5f9; background: #fafafa; }
-        .user-profile { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+        .sidebar-bottom { padding: 18px; border-top: 1px solid var(--border); background: var(--bg-subtle); }
+        .user-profile { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
         .user-avatar {
-            width: 38px; height: 38px; border-radius: 50%; background: #e0e7ff; color: #4f46e5;
-            display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700;
+            width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+            display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800;
         }
-        .user-info-text h4 { font-size: 13px; font-weight: 700; color: #1e293b; }
+        .user-info-text h4 { font-size: 13px; font-weight: 700; color: var(--text-main); }
         .user-info-text p { font-size: 11px; color: #3b82f6; font-weight: 600; }
         .btn-logout {
             width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
-            padding: 9px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;
+            padding: 9px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
             color: #ef4444; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none;
         }
-        .btn-logout:hover { background: #fef2f2; border-color: #fecaca; }
+        .btn-logout:hover { background: var(--danger-bg); border-color: #fecaca; }
 
-        .main-wrapper { margin-right: 280px; flex: 1; padding: 36px 44px; display: flex; flex-direction: column; min-height: 100vh; }
+        .main-wrapper {
+            margin-right: 270px;
+            flex: 1;
+            padding: 28px 34px;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            max-width: calc(100vw - 270px);
+        }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
+
         .client-welcome-box {
             background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
-            border-radius: 16px; padding: 24px 30px; color: white; margin-bottom: 24px; max-width: 1040px;
+            border-radius: 16px;
+            padding: 20px 26px;
+            color: white;
+            margin-bottom: 20px;
             box-shadow: 0 10px 25px rgba(79, 70, 229, 0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
         }
-        .client-welcome-box h2 { font-size: 22px; margin-bottom: 6px; }
+        .client-welcome-box h2 { font-size: 21px; margin-bottom: 4px; }
+        .client-welcome-box p { font-size: 14px; opacity: 0.94; }
+        .btn-theme {
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            color: white;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            font-family: inherit;
+            backdrop-filter: blur(6px);
+        }
+        .btn-theme:hover { background: rgba(255, 255, 255, 0.28); }
+
         .card {
-            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
-            padding: 24px 28px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
-            max-width: 1040px; margin-bottom: 24px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px 24px;
+            box-shadow: var(--shadow);
+            margin-bottom: 20px;
         }
-        .sim-form { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
-        .sim-input {
-            flex: 1; min-width: 240px; padding: 12px 16px; border: 1px solid #cbd5e1;
-            border-radius: 10px; font-size: 15px; font-family: inherit;
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
         }
+        .card-title { font-size: 17px; font-weight: 800; color: var(--text-main); }
+        .card-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+        /* Controls grid */
+        .config-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .field-group { display: flex; flex-direction: column; gap: 5px; }
+        .field-label { font-size: 12px; font-weight: 700; color: var(--text-sub); }
+        .control-input, .control-select {
+            padding: 9px 12px;
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .control-input.ltr, .control-select.ltr { direction: ltr; text-align: left; font-family: 'Inter', 'JetBrains Mono', monospace; font-size: 13px; }
+        .control-input:focus, .control-select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+        }
+
+        .sim-input-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .sim-input-row .control-input { flex: 1; min-width: 220px; padding: 11px 14px; font-size: 15px; }
+
         .btn-primary {
-            padding: 12px 22px; background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
-            color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 15px; cursor: pointer;
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 14px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: transform 0.1s, opacity 0.15s;
         }
+        .btn-primary:hover:not(:disabled) { transform: translateY(-1px); }
         .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-        .layers-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 20px; }
-        .layer-column h4 { font-size: 15px; margin-bottom: 10px; color: #334155; }
-        .layer-step {
-            border: 1px solid #e2e8f0; border-right: 4px solid #4f46e5; border-radius: 10px;
-            padding: 10px 14px; margin-bottom: 10px; background: #f8fafc;
+
+        .btn-secondary {
+            padding: 9px 14px;
+            background: var(--bg-soft);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background 0.15s, border-color 0.15s;
         }
-        .layer-step.decap { border-right-color: #10b981; background: #f0fdf4; }
-        .layer-step-title { font-weight: 800; font-size: 14px; color: #0f172a; margin-bottom: 4px; }
-        .layer-step-header { font-family: Consolas, monospace; font-size: 12px; color: #4338ca; word-break: break-all; margin-bottom: 4px; direction: ltr; text-align: left; }
-        .layer-step-snap { font-family: Consolas, monospace; font-size: 11px; color: #475569; word-break: break-all; direction: ltr; text-align: left; }
-        .layer-step-desc { font-size: 12px; color: #64748b; margin-top: 4px; }
-        .data-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-        .data-table th, .data-table td { border: 1px solid #e2e8f0; padding: 10px 14px; text-align: right; font-size: 13px; }
-        .data-table th { background: #f8fafc; color: #475569; }
+        .btn-secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+        .btn-secondary.active-toggle { background: var(--accent); color: white; border-color: var(--accent); }
+        .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .playback-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+        }
+        .playback-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+        .badge-ok { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px; background: var(--success-bg); color: var(--success-text); font-size: 12px; font-weight: 700; }
+        .badge-fail { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px; background: var(--danger-bg); color: var(--danger-text); font-size: 12px; font-weight: 700; }
+        .badge-info { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+
+        /* TCP 3-Way Handshake Card */
+        .handshake-flow {
+            display: grid;
+            grid-template-columns: 140px 1fr 140px;
+            gap: 14px;
+            align-items: stretch;
+            margin-top: 10px;
+        }
+        .hs-endpoint {
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px 10px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 4px;
+        }
+        .hs-endpoint-icon { font-size: 24px; }
+        .hs-endpoint-title { font-size: 13px; font-weight: 800; }
+        .hs-endpoint-ip { font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; direction: ltr; }
+        .hs-steps-col { display: flex; flex-direction: column; gap: 8px; }
+        .hs-step-btn {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--bg-card);
+            color: var(--text-main);
+            cursor: pointer;
+            text-align: right;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+        .hs-step-btn:hover { border-color: var(--accent); }
+        .hs-step-btn.active {
+            border-color: var(--accent);
+            background: var(--accent-soft);
+            box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.18);
+        }
+        .hs-flag-pill {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 6px;
+            background: #4f46e5;
+            color: white;
+            direction: ltr;
+        }
+        .hs-flag-pill.server { background: #0d9488; }
+        .hs-arrow-text { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-sub); direction: ltr; }
+        .hs-desc-box {
+            margin-top: 10px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            font-size: 13px;
+            color: var(--text-sub);
+        }
+
+        /* Dual Pipeline Navigator */
+        .pipeline-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+        .pipeline-col-title {
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--text-sub);
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .pipeline-strip {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .layer-pill {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            border-right-width: 5px;
+            background: var(--bg-card);
+            color: var(--text-main);
+            cursor: pointer;
+            font-family: inherit;
+            text-align: right;
+            transition: transform 0.12s, box-shadow 0.15s, background 0.15s;
+        }
+        .layer-pill:hover { transform: translateX(-2px); background: var(--bg-soft); }
+        .layer-pill.active {
+            background: var(--accent-soft);
+            border-color: var(--accent);
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.18);
+            transform: translateX(-4px);
+        }
+        .layer-pill.visited { opacity: 1; }
+        .layer-pill.unvisited { opacity: 0.72; }
+        .pill-left { display: flex; align-items: center; gap: 10px; }
+        .pill-num {
+            width: 26px; height: 26px; border-radius: 7px;
+            display: flex; align-items: center; justify-content: center;
+            color: white; font-size: 12px; font-weight: 800; font-family: 'Inter', sans-serif;
+            flex-shrink: 0;
+        }
+        .pill-name { font-size: 13px; font-weight: 700; }
+        .pill-proto { font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; direction: ltr; }
+        .pill-pdu {
+            font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+            background: var(--bg-soft); color: var(--text-sub); font-family: 'Inter', sans-serif;
+        }
+
+        /* Inspector Card */
+        .inspector-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 16px;
+        }
+        .inspector-title-wrap { display: flex; align-items: center; gap: 12px; }
+        .inspector-layer-badge {
+            width: 44px; height: 44px; border-radius: 12px;
+            color: white; font-weight: 800; font-size: 18px; font-family: 'Inter', sans-serif;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0;
+        }
+        .inspector-meta-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+        .explain-box {
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-right: 4px solid var(--accent);
+            border-radius: 10px;
+            padding: 12px 16px;
+            font-size: 14px;
+            color: var(--text-sub);
+            line-height: 1.55;
+            margin-bottom: 16px;
+        }
+        .inspector-split {
+            display: grid;
+            grid-template-columns: 1.05fr 1fr;
+            gap: 18px;
+        }
+        .subpanel-title { font-size: 13px; font-weight: 800; color: var(--text-sub); margin-bottom: 8px; }
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            font-size: 13px;
+        }
+        .header-table th, .header-table td {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border);
+            text-align: right;
+        }
+        .header-table th { background: var(--bg-soft); color: var(--text-sub); font-weight: 700; }
+        .header-table tr:last-child td { border-bottom: none; }
+        .mono-cell { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; direction: ltr; text-align: left; color: var(--accent); word-break: break-all; }
+
+        .format-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+        .fmt-tab {
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--bg-subtle);
+            color: var(--text-sub);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .fmt-tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+        .output-viewer {
+            background: var(--bg-mono);
+            color: var(--text-mono);
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-family: 'JetBrains Mono', Consolas, monospace;
+            font-size: 12px;
+            line-height: 1.65;
+            direction: ltr;
+            text-align: left;
+            max-height: 195px;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .tags-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
+        }
+        .chips-row { display: flex; flex-wrap: wrap; gap: 6px; }
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 99px;
+            font-size: 12px;
+            font-weight: 700;
+            background: var(--bg-soft);
+            color: var(--text-sub);
+            border: 1px solid var(--border);
+        }
+        .chip.proto { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+
+        /* Waveform SVG */
+        .waveform-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+        .waveform-wrap {
+            background: var(--bg-mono);
+            border-radius: 12px;
+            padding: 12px;
+            border: 1px solid var(--border-strong);
+            overflow-x: auto;
+            direction: ltr;
+        }
+        .waveform-svg { width: 100%; min-width: 580px; height: 170px; display: block; }
+        .waveform-caption {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 8px;
+            font-size: 12px;
+            color: var(--text-muted);
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        /* History & Status Tables */
+        .data-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        .data-table th, .data-table td { border: 1px solid var(--border); padding: 9px 12px; text-align: right; font-size: 13px; }
+        .data-table th { background: var(--bg-soft); color: var(--text-sub); }
         .btn-delete {
-            background: #fee2e2; color: #dc2626; border: 1px solid #fecaca;
+            background: var(--danger-bg); color: var(--danger-text); border: 1px solid #fecaca;
             padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 700;
         }
         .btn-delete:hover { background: #dc2626; color: white; }
+
         .status-table { width: 100%; border-collapse: collapse; }
-        .status-table tr { border-bottom: 1px solid #f1f5f9; }
+        .status-table tr { border-bottom: 1px solid var(--border); }
         .status-table tr:last-child { border-bottom: none; }
-        .status-table td { padding: 18px 8px; font-size: 16px; }
-        .status-label { text-align: right; color: #475569; font-weight: 700; width: 40%; }
-        .status-value { text-align: left; font-weight: 700; color: #0f172a; font-family: 'Inter', 'Assistant', sans-serif; }
+        .status-table td { padding: 16px 8px; font-size: 15px; }
+        .status-label { text-align: right; color: var(--text-sub); font-weight: 700; width: 40%; }
+        .status-value { text-align: left; font-weight: 700; color: var(--text-main); font-family: 'Inter', 'Assistant', sans-serif; }
         .indicator { display: inline-flex; align-items: center; gap: 10px; }
         .dot-wrapper { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
         .dot-wrapper.green { background: rgba(16, 185, 129, 0.18); }
@@ -141,10 +548,32 @@
         .dot-core.red { background: #ef4444; }
         .text-green { color: #10b981; font-weight: 700; }
         .text-red { color: #ef4444; font-weight: 700; }
-        .badge-ok { display: inline-block; padding: 3px 10px; border-radius: 99px; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 700; }
-        .badge-fail { display: inline-block; padding: 3px 10px; border-radius: 99px; background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 700; }
-        @media (max-width: 960px) { .layers-columns { grid-template-columns: 1fr; } .sidebar { width: 220px; } .main-wrapper { margin-right: 220px; padding: 24px; } }
-        @media (max-width: 680px) { body { flex-direction: column; } .sidebar { position: relative; width: 100%; border-left: none; } .main-wrapper { margin-right: 0; padding: 18px; } }
+
+        .empty-state {
+            text-align: center;
+            padding: 28px 16px;
+            color: var(--text-muted);
+            font-size: 14px;
+            background: var(--bg-subtle);
+            border: 1px dashed var(--border-strong);
+            border-radius: 12px;
+        }
+
+        @media (max-width: 1120px) {
+            .inspector-split { grid-template-columns: 1fr; }
+            .pipeline-grid { grid-template-columns: 1fr; }
+            .tags-section { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 900px) {
+            .sidebar { width: 220px; }
+            .main-wrapper { margin-right: 220px; max-width: calc(100vw - 220px); padding: 20px; }
+            .handshake-flow { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 680px) {
+            body { flex-direction: column; }
+            .sidebar { position: relative; width: 100%; border-left: none; }
+            .main-wrapper { margin-right: 0; max-width: 100%; padding: 14px; }
+        }
     </style>
 </head>
 <body>
@@ -192,50 +621,250 @@
 
     <main class="main-wrapper">
         <div class="client-welcome-box">
-            <h2 id="welcomeTitle">שלום! 👋</h2>
-            <p>הזן הודעה כדי להריץ עטיפה מלאה (Encapsulation 7→1) ופתיחה (Decapsulation 1→7) דרך 7 שכבות מודל ה-OSI.</p>
+            <div>
+                <h2 id="welcomeTitle">שלום! 👋</h2>
+                <p>סימולטור OSI אינטראקטיבי: בחר פרוטוקול, תווך פיזי, לחיצת יד TCP, עקוב אחרי כל שכבה (7→1 ו-1→7) וצפה באות הבינארי בזמן אמת.</p>
+            </div>
+            <button type="button" class="btn-theme" id="themeToggleBtn">🌙 מצב כהה</button>
         </div>
 
-        <!-- טאב 1: סימולטור OSI והיסטוריה -->
+        <!-- טאב 1: סימולטור OSI מלא והיסטוריה -->
         <div id="tab-simulator" class="tab-content active">
+
+            <!-- כרטיס הגדרות והרצה -->
             <section class="card">
-                <h3 style="margin-bottom: 6px;">הרצת סימולציית חבילה</h3>
-                <p style="font-size: 13px; color: #64748b;">החבילה עוברת באופן פולימורפי ב-7 מחלקות השכבות (ApplicationLayer עד PhysicalLayer) ונשמרת בהיסטוריה שלך.</p>
-                <form class="sim-form" onsubmit="event.preventDefault(); runSimulation();">
-                    <input type="text" id="simInput" class="sim-input" maxlength="1024" placeholder="לדוגמה: Hello OSI Network!" required />
-                    <button type="submit" id="btnSimulate" class="btn-primary">הרץ סימולציה</button>
-                </form>
-                <div id="simSummary" style="margin-top: 14px; font-size: 14px;"></div>
-                <div class="layers-columns" id="simResultsContainer" style="display: none;">
-                    <div class="layer-column">
-                        <h4>↓ צד השולח – עטיפה (Encapsulation 7→1)</h4>
-                        <div id="encapSteps"></div>
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">הגדרות תקשורת והרצת סימולציה</div>
+                        <div class="card-subtitle">בחר פרוטוקול, תווך פיזי וכתובות IP כדי לבדוק כיצד החבילה נארזת ונפתחת בכל אחת מ-7 השכבות.</div>
                     </div>
-                    <div class="layer-column">
-                        <h4>↑ צד המקבל – פתיחה (Decapsulation 1→7)</h4>
-                        <div id="decapSteps"></div>
+                    <div id="simSummary"></div>
+                </div>
+
+                <form onsubmit="event.preventDefault(); runSimulation();">
+                    <div class="config-grid">
+                        <div class="field-group">
+                            <label class="field-label" for="protocolSelect">פרוטוקול יישום (L7)</label>
+                            <select id="protocolSelect" class="control-select ltr">
+                                <option value="HTTPS" selected>HTTPS (Port 443 / TLS)</option>
+                                <option value="HTTP">HTTP (Port 80)</option>
+                                <option value="SMTP">SMTP (Port 25 / Email)</option>
+                                <option value="DNS">DNS (Port 53 / UDP)</option>
+                                <option value="FTP">FTP (Port 21)</option>
+                            </select>
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="mediumSelect">תווך פיזי (L1 / L2)</label>
+                            <select id="mediumSelect" class="control-select ltr">
+                                <option value="Ethernet" selected>Ethernet (Cat6)</option>
+                                <option value="Wi-Fi">Wi-Fi (IEEE 802.11)</option>
+                                <option value="Fiber">Fiber Optic (סיב אופטי)</option>
+                                <option value="Coaxial">Coaxial (קואקסיאלי)</option>
+                                <option value="Radio">Radio (RF)</option>
+                            </select>
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="connectionModeSelect">מצב חיבור</label>
+                            <select id="connectionModeSelect" class="control-select">
+                                <option value="handshake" selected>TCP 3-Way Handshake</option>
+                                <option value="direct">ישיר / Direct</option>
+                            </select>
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="sourceIpInput">IP מקור (Source IP)</label>
+                            <input type="text" id="sourceIpInput" class="control-input ltr" value="192.168.1.10" maxlength="45" />
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="destIpInput">IP יעד (Destination IP)</label>
+                            <input type="text" id="destIpInput" class="control-input ltr" value="93.184.216.34" maxlength="45" />
+                        </div>
+                    </div>
+
+                    <div class="sim-input-row">
+                        <input type="text" id="simInput" class="control-input" maxlength="1024" placeholder="הזן הודעה לשידור... לדוגמה: Hello OSI Network!" value="Hello OSI Network!" required />
+                        <button type="button" class="btn-secondary" id="btnSample">💡 דוגמה</button>
+                        <button type="button" class="btn-secondary" id="btnClear">נקה</button>
+                        <button type="submit" id="btnSimulate" class="btn-primary">▶ הרץ סימולציה</button>
+                    </div>
+                </form>
+
+                <div class="playback-bar">
+                    <div class="playback-group">
+                        <button type="button" class="btn-secondary" id="btnPrevStep" disabled>→ שכבה קודמת</button>
+                        <button type="button" class="btn-secondary" id="btnNextStep" disabled>שכבה הבאה ←</button>
+                        <span class="badge-info" id="stepCounterBadge">טרם הורצה סימולציה</span>
+                    </div>
+                    <div class="playback-group">
+                        <button type="button" class="btn-secondary" id="btnAutoPlay" disabled>⏯ Auto Play</button>
+                        <button type="button" class="btn-secondary" id="btnRepeat">🔁 Repeat</button>
+                        <select id="speedSelect" class="control-select" style="padding: 7px 10px; font-size: 13px;">
+                            <option value="1600">מהירות: איטי</option>
+                            <option value="900" selected>מהירות: רגיל</option>
+                            <option value="450">מהירות: מהיר</option>
+                        </select>
+                        <button type="button" class="btn-secondary" id="btnResetSim" disabled>↺ איפוס</button>
                     </div>
                 </div>
             </section>
 
+            <!-- כרטיס תוצאות (נחשף אחרי הרצה) -->
+            <div id="simWorkspace" style="display: none;">
+
+                <!-- TCP 3-Way Handshake -->
+                <section class="card" id="handshakeCard" style="display: none;">
+                    <div class="card-header" style="margin-bottom: 6px;">
+                        <div>
+                            <div class="card-title">לחיצת יד משולשת (TCP 3-Way Handshake)</div>
+                            <div class="card-subtitle">לחץ על כל שלב כדי לראות את העברת הדגלים ומספרי הרצף לפני העברת הנתונים.</div>
+                        </div>
+                        <span class="badge-ok">✓ חיבור הוקם</span>
+                    </div>
+                    <div class="handshake-flow">
+                        <div class="hs-endpoint">
+                            <div class="hs-endpoint-icon">💻</div>
+                            <div class="hs-endpoint-title">לקוח (Client)</div>
+                            <div class="hs-endpoint-ip" id="hsClientIp">192.168.1.10</div>
+                        </div>
+                        <div class="hs-steps-col" id="hsStepsList"></div>
+                        <div class="hs-endpoint">
+                            <div class="hs-endpoint-icon">🖥️</div>
+                            <div class="hs-endpoint-title">שרת (Server)</div>
+                            <div class="hs-endpoint-ip" id="hsServerIp">93.184.216.34</div>
+                        </div>
+                    </div>
+                    <div class="hs-desc-box" id="hsActiveDesc">בחר שלב כדי לצפות בהסבר.</div>
+                </section>
+
+                <!-- צינור שכבות כפול -->
+                <section class="card">
+                    <div class="card-header" style="margin-bottom: 12px;">
+                        <div>
+                            <div class="card-title">מסלול החבילה בשכבות OSI</div>
+                            <div class="card-subtitle">לחץ על כל שכבה כדי לפתוח את פירוק הכותרות, הפלט הבינארי/Hex והחומרה הקשורה.</div>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="runMetaBadges"></div>
+                    </div>
+                    <div class="pipeline-grid">
+                        <div>
+                            <div class="pipeline-col-title">
+                                <span>↓ צד השולח – עטיפה (Encapsulation 7→1)</span>
+                                <span id="encapCountBadge" style="font-size: 12px; color: var(--text-muted);"></span>
+                            </div>
+                            <div class="pipeline-strip" id="encapStrip"></div>
+                        </div>
+                        <div>
+                            <div class="pipeline-col-title">
+                                <span>↑ צד המקבל – פתיחה (Decapsulation 1→7)</span>
+                                <span id="decapCountBadge" style="font-size: 12px; color: var(--text-muted);"></span>
+                            </div>
+                            <div class="pipeline-strip" id="decapStrip"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- מפקח שכבה (Layer Inspector) -->
+                <section class="card" id="inspectorCard">
+                    <div class="inspector-top">
+                        <div class="inspector-title-wrap">
+                            <div class="inspector-layer-badge" id="inspBadge">7</div>
+                            <div>
+                                <div class="card-title" id="inspTitle">שכבה 7: Application</div>
+                                <div class="inspector-meta-row">
+                                    <span class="badge-info" id="inspPhase">שליחה — עטיפה</span>
+                                    <span class="chip proto" id="inspProto">HTTPS</span>
+                                    <span class="chip" id="inspPdu">PDU: Data</span>
+                                    <span class="chip" id="inspSize">0 bytes / 0 bits</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="explain-box" id="inspExplain"></div>
+
+                    <div class="inspector-split">
+                        <div>
+                            <div class="subpanel-title">פירוק שדות הכותרת (Header Breakdown)</div>
+                            <table class="header-table">
+                                <thead>
+                                    <tr>
+                                        <th>שדה</th>
+                                        <th>ערך</th>
+                                        <th style="text-align: left; direction: ltr;">Hex</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="inspHeaderRows"></tbody>
+                            </table>
+                        </div>
+                        <div>
+                            <div class="subpanel-title" style="display: flex; justify-content: space-between; align-items: center;">
+                                <span>תצוגת הנתונים בשכבה</span>
+                            </div>
+                            <div class="format-tabs">
+                                <button type="button" class="fmt-tab active" data-fmt="human" id="fmtHuman">קריא לאדם</button>
+                                <button type="button" class="fmt-tab" data-fmt="hex" id="fmtHex">Hex</button>
+                                <button type="button" class="fmt-tab" data-fmt="binary" id="fmtBinary">Binary</button>
+                            </div>
+                            <div class="output-viewer" id="inspOutputViewer"></div>
+                        </div>
+                    </div>
+
+                    <div class="tags-section">
+                        <div>
+                            <div class="subpanel-title">פרוטוקולים קשורים</div>
+                            <div class="chips-row" id="inspProtocols"></div>
+                        </div>
+                        <div>
+                            <div class="subpanel-title">רכיבי חומרה ותשתית</div>
+                            <div class="chips-row" id="inspHardware"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- גרף גל פיזי (L1 Digital Signal Waveform) -->
+                <section class="card" id="waveformCard">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">אות דיגיטלי בשכבה הפיזית (L1 Signal Waveform)</div>
+                            <div class="card-subtitle" id="waveformSubtitle">ייצוג גל ריבועי של הביטים המשודרים על התווך הנבחר</div>
+                        </div>
+                        <div class="waveform-controls">
+                            <button type="button" class="btn-secondary" id="wfPanLeft" title="הזז שמאלה">◀ שמאלה</button>
+                            <button type="button" class="btn-secondary" id="wfZoomOut" title="הרחק">－ זום</button>
+                            <button type="button" class="btn-secondary" id="wfZoomIn" title="קרב">＋ זום</button>
+                            <button type="button" class="btn-secondary" id="wfPanRight" title="הזז ימינה">ימינה ▶</button>
+                            <button type="button" class="btn-secondary" id="wfReset">↺ איפוס</button>
+                        </div>
+                    </div>
+                    <div class="waveform-wrap">
+                        <svg id="waveformSvg" class="waveform-svg" viewBox="0 0 800 170" preserveAspectRatio="none"></svg>
+                    </div>
+                    <div class="waveform-caption">
+                        <span id="waveformRangeText">מציג ביטים 0–31</span>
+                        <span id="waveformMediumText">תווך: Ethernet</span>
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- היסטוריית סימולציות -->
             <section class="card">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <h3>היסטוריית הסימולציות שלי</h3>
-                    <button class="nav-item" style="width: auto; background: #eef2ff; color: #4f46e5;" onclick="loadHistory()">↻ רענן</button>
+                <div class="card-header">
+                    <div class="card-title">היסטוריית הסימולציות שלי (PostgreSQL)</div>
+                    <button type="button" class="btn-secondary" onclick="loadHistory()">↻ רענן</button>
                 </div>
                 <table class="data-table">
                     <thead>
                         <tr>
                             <th style="width: 60px;">#</th>
-                            <th style="width: 130px;">ערוץ</th>
+                            <th style="width: 140px;">ערוץ</th>
                             <th>נתון מקורי</th>
-                            <th style="width: 120px;">שלמות</th>
-                            <th style="width: 160px;">תאריך</th>
-                            <th style="width: 90px;">פעולה</th>
+                            <th style="width: 110px;">שלמות</th>
+                            <th style="width: 170px;">תאריך</th>
+                            <th style="width: 85px;">פעולה</th>
                         </tr>
                     </thead>
                     <tbody id="historyBody">
-                        <tr><td colspan="6" style="text-align: center; color: #64748b;">טוען היסטוריה...</td></tr>
+                        <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">טוען היסטוריה...</td></tr>
                     </tbody>
                 </table>
             </section>
@@ -270,7 +899,7 @@
                             <td class="status-label">מצב מסד נתונים (PostgreSQL)</td>
                         </tr>
                         <tr>
-                            <td class="status-value" id="portVal" style="font-size: 18px; font-weight: 800;">טוען...</td>
+                            <td class="status-value" id="portVal" style="font-size: 17px; font-weight: 800;">טוען...</td>
                             <td class="status-label">פורט ווב / פורט סוקטים</td>
                         </tr>
                     </tbody>
@@ -281,6 +910,49 @@
 
     <script>
         const API_BASE = '';
+        const LAYER_COLORS = {
+            7: '#6366f1',
+            6: '#8b5cf6',
+            5: '#06b6d4',
+            4: '#0ea5e9',
+            3: '#10b981',
+            2: '#f59e0b',
+            1: '#ef4444'
+        };
+
+        const SAMPLE_MESSAGES = [
+            { protocol: 'HTTPS', medium: 'Ethernet', text: 'GET /api/client/profile HTTP/1.1' },
+            { protocol: 'HTTP', medium: 'Wi-Fi', text: 'Hello OSI Model Simulator!' },
+            { protocol: 'SMTP', medium: 'Fiber', text: 'Subject: Final Cyber Project Submission' },
+            { protocol: 'DNS', medium: 'Coaxial', text: 'QUERY A example.com' },
+            { protocol: 'FTP', medium: 'Radio', text: 'STOR report_final.pdf' }
+        ];
+
+        let sampleIndex = 0;
+        let currentSim = null;
+        let flatSteps = [];
+        let activeStepIndex = 0;
+        let activeFormat = 'human';
+        let activeHsIndex = 0;
+        let autoTimer = null;
+        let repeatEnabled = false;
+
+        // Waveform state
+        let wfBits = '';
+        let wfWindow = 32;
+        let wfOffset = 0;
+
+        // Theme toggle
+        const themeBtn = document.getElementById('themeToggleBtn');
+        function applyTheme(dark) {
+            document.body.classList.toggle('dark-theme', dark);
+            themeBtn.textContent = dark ? '☀️ מצב בהיר' : '🌙 מצב כהה';
+            try { localStorage.setItem('osi_theme', dark ? 'dark' : 'light'); } catch {}
+        }
+        try {
+            if (localStorage.getItem('osi_theme') === 'dark') applyTheme(true);
+        } catch {}
+        themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark-theme')));
 
         function switchTab(name, btn) {
             document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
@@ -306,7 +978,7 @@
                 document.getElementById('welcomeTitle').textContent = `שלום, ${displayName}! 👋`;
                 document.getElementById('avatarInitial').textContent = displayName.trim().charAt(0);
             } catch (err) {
-                console.warn("Profile load error:", err);
+                console.warn('Profile load error:', err);
             }
         }
 
@@ -314,53 +986,146 @@
             try {
                 await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'same-origin' });
             } catch (err) {
-                console.warn("Logout error:", err);
+                console.warn('Logout error:', err);
             }
             sessionStorage.clear();
             window.location.href = '/client/login.html';
         }
 
-        function renderLayerStep(step, isDecap) {
-            const card = document.createElement('div');
-            card.className = isDecap ? 'layer-step decap' : 'layer-step';
+        // Sample / Clear controls
+        document.getElementById('btnSample').addEventListener('click', () => {
+            const sample = SAMPLE_MESSAGES[sampleIndex % SAMPLE_MESSAGES.length];
+            sampleIndex++;
+            document.getElementById('protocolSelect').value = sample.protocol;
+            document.getElementById('mediumSelect').value = sample.medium;
+            document.getElementById('simInput').value = sample.text;
+        });
 
-            const title = document.createElement('div');
-            title.className = 'layer-step-title';
-            title.textContent = `שכבה ${step.layerNumber}: ${step.layerName} (${step.protocol})`;
-            card.appendChild(title);
+        document.getElementById('btnClear').addEventListener('click', () => {
+            document.getElementById('simInput').value = '';
+            document.getElementById('simInput').focus();
+        });
 
-            const hdr = document.createElement('div');
-            hdr.className = 'layer-step-header';
-            hdr.textContent = `${isDecap ? 'הוסרה כותרת' : 'כותרת'}: ${step.headerAddedOrRemoved}`;
-            card.appendChild(hdr);
+        // Playback controls
+        document.getElementById('btnPrevStep').addEventListener('click', () => {
+            stopAutoPlay();
+            if (activeStepIndex > 0) selectStep(activeStepIndex - 1);
+        });
+        document.getElementById('btnNextStep').addEventListener('click', () => {
+            stopAutoPlay();
+            if (activeStepIndex < flatSteps.length - 1) selectStep(activeStepIndex + 1);
+        });
+        document.getElementById('btnResetSim').addEventListener('click', () => {
+            stopAutoPlay();
+            if (flatSteps.length > 0) selectStep(0);
+        });
+        document.getElementById('btnRepeat').addEventListener('click', (e) => {
+            repeatEnabled = !repeatEnabled;
+            e.currentTarget.classList.toggle('active-toggle', repeatEnabled);
+        });
+        document.getElementById('btnAutoPlay').addEventListener('click', () => {
+            if (autoTimer) {
+                stopAutoPlay();
+            } else {
+                startAutoPlay();
+            }
+        });
+        document.getElementById('speedSelect').addEventListener('change', () => {
+            if (autoTimer) {
+                stopAutoPlay();
+                startAutoPlay();
+            }
+        });
 
-            const snap = document.createElement('div');
-            snap.className = 'layer-step-snap';
-            snap.textContent = step.dataSnapshot;
-            card.appendChild(snap);
-
-            const desc = document.createElement('div');
-            desc.className = 'layer-step-desc';
-            desc.textContent = step.explanation;
-            card.appendChild(desc);
-
-            return card;
+        function startAutoPlay() {
+            if (!flatSteps.length) return;
+            const btn = document.getElementById('btnAutoPlay');
+            btn.textContent = '⏸ עצור';
+            btn.classList.add('active-toggle');
+            const delay = parseInt(document.getElementById('speedSelect').value, 10) || 900;
+            autoTimer = setInterval(() => {
+                if (activeStepIndex < flatSteps.length - 1) {
+                    selectStep(activeStepIndex + 1);
+                } else if (repeatEnabled) {
+                    selectStep(0);
+                } else {
+                    stopAutoPlay();
+                }
+            }, delay);
         }
 
+        function stopAutoPlay() {
+            if (autoTimer) {
+                clearInterval(autoTimer);
+                autoTimer = null;
+            }
+            const btn = document.getElementById('btnAutoPlay');
+            btn.textContent = '⏯ Auto Play';
+            btn.classList.remove('active-toggle');
+        }
+
+        // Format tabs
+        document.querySelectorAll('.fmt-tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                activeFormat = btn.dataset.fmt;
+                document.querySelectorAll('.fmt-tab').forEach(t => t.classList.toggle('active', t === btn));
+                renderOutputFormat();
+            });
+        });
+
+        // Waveform controls
+        document.getElementById('wfZoomIn').addEventListener('click', () => {
+            wfWindow = Math.max(8, Math.floor(wfWindow / 2));
+            renderWaveform();
+        });
+        document.getElementById('wfZoomOut').addEventListener('click', () => {
+            wfWindow = Math.min(Math.max(16, wfBits.length), wfWindow * 2);
+            if (wfOffset + wfWindow > wfBits.length) wfOffset = Math.max(0, wfBits.length - wfWindow);
+            renderWaveform();
+        });
+        document.getElementById('wfPanLeft').addEventListener('click', () => {
+            wfOffset = Math.max(0, wfOffset - Math.max(4, Math.floor(wfWindow / 4)));
+            renderWaveform();
+        });
+        document.getElementById('wfPanRight').addEventListener('click', () => {
+            const maxOffset = Math.max(0, wfBits.length - wfWindow);
+            wfOffset = Math.min(maxOffset, wfOffset + Math.max(4, Math.floor(wfWindow / 4)));
+            renderWaveform();
+        });
+        document.getElementById('wfReset').addEventListener('click', () => {
+            wfWindow = Math.min(32, Math.max(8, wfBits.length));
+            wfOffset = 0;
+            renderWaveform();
+        });
+
         async function runSimulation() {
-            const input = document.getElementById('simInput');
-            const btn = document.getElementById('btnSimulate');
-            const dataText = input.value.trim();
+            const dataText = document.getElementById('simInput').value.trim();
             if (!dataText) return;
 
+            const btn = document.getElementById('btnSimulate');
+            const protocol = document.getElementById('protocolSelect').value;
+            const medium = document.getElementById('mediumSelect').value;
+            const useHandshake = document.getElementById('connectionModeSelect').value === 'handshake';
+            const sourceIp = document.getElementById('sourceIpInput').value.trim() || '192.168.1.10';
+            const destinationIp = document.getElementById('destIpInput').value.trim() || '93.184.216.34';
+
+            stopAutoPlay();
             btn.disabled = true;
             btn.textContent = 'מריץ...';
+
             try {
                 const res = await fetch(`${API_BASE}/api/client/simulate`, {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ data: dataText })
+                    body: JSON.stringify({
+                        data: dataText,
+                        protocol,
+                        medium,
+                        useHandshake,
+                        sourceIp,
+                        destinationIp
+                    })
                 });
                 if (res.status === 401) { window.location.href = '/client/login.html'; return; }
                 const body = await res.json().catch(() => ({}));
@@ -369,31 +1134,416 @@
                     return;
                 }
 
-                const sim = body.simulation;
-                const summary = document.getElementById('simSummary');
-                summary.replaceChildren();
-                const badge = document.createElement('span');
-                badge.className = sim.integrityVerified ? 'badge-ok' : 'badge-fail';
-                badge.textContent = sim.integrityVerified
-                    ? `✓ שלמות אומתה (סימולציה #${body.id}) – המידע שוחזר זהה למקור`
-                    : `✗ כשל בשלמות החבילה`;
-                summary.appendChild(badge);
-
-                const encap = document.getElementById('encapSteps');
-                const decap = document.getElementById('decapSteps');
-                encap.replaceChildren();
-                decap.replaceChildren();
-                (sim.encapsulationSteps || []).forEach(s => encap.appendChild(renderLayerStep(s, false)));
-                (sim.decapsulationSteps || []).forEach(s => decap.appendChild(renderLayerStep(s, true)));
-                document.getElementById('simResultsContainer').style.display = 'grid';
-
+                renderSimulationResult(body.id, body.simulation);
                 loadHistory();
             } catch (err) {
                 alert('שגיאת תקשורת מול השרת.');
             } finally {
                 btn.disabled = false;
-                btn.textContent = 'הרץ סימולציה';
+                btn.textContent = '▶ הרץ סימולציה';
             }
+        }
+
+        function renderSimulationResult(simId, sim) {
+            currentSim = sim;
+            const encap = sim.encapsulationSteps || [];
+            const decap = sim.decapsulationSteps || [];
+            flatSteps = [...encap, ...decap];
+
+            const summary = document.getElementById('simSummary');
+            summary.replaceChildren();
+            const badge = document.createElement('span');
+            badge.className = sim.integrityVerified ? 'badge-ok' : 'badge-fail';
+            badge.textContent = sim.integrityVerified
+                ? `✓ שלמות אומתה (סימולציה #${simId})`
+                : '✗ כשל בשלמות החבילה';
+            summary.appendChild(badge);
+
+            const metaBadges = document.getElementById('runMetaBadges');
+            metaBadges.replaceChildren();
+            [
+                `פרוטוקול: ${sim.protocol || 'HTTPS'}`,
+                `תווך: ${sim.medium || 'Ethernet'}`,
+                `${sim.sourceIp || '192.168.1.10'} → ${sim.destinationIp || '93.184.216.34'}`
+            ].forEach(txt => {
+                const chip = document.createElement('span');
+                chip.className = 'chip proto';
+                chip.textContent = txt;
+                metaBadges.appendChild(chip);
+            });
+
+            document.getElementById('encapCountBadge').textContent = `${encap.length} שכבות`;
+            document.getElementById('decapCountBadge').textContent = `${decap.length} שכבות`;
+
+            renderHandshake(sim);
+            renderPipelineStrips(encap, decap);
+
+            document.getElementById('simWorkspace').style.display = 'block';
+            document.getElementById('btnAutoPlay').disabled = flatSteps.length === 0;
+            document.getElementById('btnResetSim').disabled = flatSteps.length === 0;
+
+            if (flatSteps.length > 0) {
+                selectStep(0);
+            }
+
+            // Prepare initial L1 waveform from encapsulation L1 step
+            const l1Step = encap.find(s => s.layerNumber === 1) || flatSteps.find(s => s.layerNumber === 1);
+            if (l1Step) {
+                wfBits = extractBitString(l1Step.outputBinary || '');
+                wfWindow = Math.min(32, Math.max(8, wfBits.length));
+                wfOffset = 0;
+                renderWaveform();
+            }
+        }
+
+        function renderHandshake(sim) {
+            const card = document.getElementById('handshakeCard');
+            const steps = sim.handshakeSteps || [];
+            if (!sim.usedHandshake || steps.length === 0) {
+                card.style.display = 'none';
+                return;
+            }
+            card.style.display = 'block';
+            document.getElementById('hsClientIp').textContent = sim.sourceIp || '192.168.1.10';
+            document.getElementById('hsServerIp').textContent = sim.destinationIp || '93.184.216.34';
+
+            const list = document.getElementById('hsStepsList');
+            list.replaceChildren();
+            steps.forEach((step, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'hs-step-btn' + (idx === 0 ? ' active' : '');
+
+                const left = document.createElement('div');
+                left.style.display = 'flex';
+                left.style.alignItems = 'center';
+                left.style.gap = '8px';
+
+                const num = document.createElement('strong');
+                num.textContent = `${step.stepNumber}.`;
+                left.appendChild(num);
+
+                const pill = document.createElement('span');
+                const isServer = step.direction === 'SERVER_TO_CLIENT';
+                pill.className = 'hs-flag-pill' + (isServer ? ' server' : '');
+                pill.textContent = step.flags;
+                left.appendChild(pill);
+
+                const arrow = document.createElement('span');
+                arrow.className = 'hs-arrow-text';
+                arrow.textContent = isServer ? '← Client' : '→ Server';
+
+                const seqInfo = document.createElement('span');
+                seqInfo.className = 'hs-arrow-text';
+                seqInfo.textContent = step.ack > 0 ? `Seq=${step.seq}, Ack=${step.ack}` : `Seq=${step.seq}`;
+
+                btn.appendChild(left);
+                btn.appendChild(arrow);
+                btn.appendChild(seqInfo);
+
+                btn.addEventListener('click', () => {
+                    activeHsIndex = idx;
+                    list.querySelectorAll('.hs-step-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+                    document.getElementById('hsActiveDesc').textContent = step.description;
+                });
+
+                list.appendChild(btn);
+            });
+            activeHsIndex = 0;
+            document.getElementById('hsActiveDesc').textContent = steps[0].description;
+        }
+
+        function renderPipelineStrips(encap, decap) {
+            const encapEl = document.getElementById('encapStrip');
+            const decapEl = document.getElementById('decapStrip');
+            encapEl.replaceChildren();
+            decapEl.replaceChildren();
+
+            encap.forEach((step, idx) => {
+                encapEl.appendChild(createLayerPill(step, idx));
+            });
+            decap.forEach((step, idx) => {
+                decapEl.appendChild(createLayerPill(step, encap.length + idx));
+            });
+        }
+
+        function createLayerPill(step, flatIdx) {
+            const color = LAYER_COLORS[step.layerNumber] || '#4f46e5';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'layer-pill';
+            btn.dataset.flatIndex = String(flatIdx);
+            btn.style.borderRightColor = color;
+
+            const left = document.createElement('div');
+            left.className = 'pill-left';
+
+            const num = document.createElement('span');
+            num.className = 'pill-num';
+            num.style.background = color;
+            num.textContent = String(step.layerNumber);
+
+            const textWrap = document.createElement('div');
+            const name = document.createElement('div');
+            name.className = 'pill-name';
+            name.textContent = step.layerName;
+
+            const proto = document.createElement('div');
+            proto.className = 'pill-proto';
+            proto.textContent = step.protocol;
+
+            textWrap.appendChild(name);
+            textWrap.appendChild(proto);
+            left.appendChild(num);
+            left.appendChild(textWrap);
+
+            const pdu = document.createElement('span');
+            pdu.className = 'pill-pdu';
+            pdu.textContent = step.pdu || '-';
+
+            btn.appendChild(left);
+            btn.appendChild(pdu);
+
+            btn.addEventListener('click', () => {
+                stopAutoPlay();
+                selectStep(flatIdx);
+            });
+            return btn;
+        }
+
+        function selectStep(idx) {
+            if (idx < 0 || idx >= flatSteps.length) return;
+            activeStepIndex = idx;
+            const step = flatSteps[idx];
+            const color = LAYER_COLORS[step.layerNumber] || '#4f46e5';
+
+            // Update pill highlights
+            document.querySelectorAll('.layer-pill').forEach(p => {
+                const pIdx = parseInt(p.dataset.flatIndex, 10);
+                p.classList.toggle('active', pIdx === idx);
+                p.classList.toggle('visited', pIdx <= idx);
+                p.classList.toggle('unvisited', pIdx > idx);
+            });
+
+            // Update playback controls
+            document.getElementById('btnPrevStep').disabled = idx === 0;
+            document.getElementById('btnNextStep').disabled = idx === flatSteps.length - 1;
+            document.getElementById('stepCounterBadge').textContent = `שלב ${idx + 1} מתוך ${flatSteps.length}`;
+
+            // Update Inspector header
+            const badge = document.getElementById('inspBadge');
+            badge.textContent = `L${step.layerNumber}`;
+            badge.style.background = color;
+            document.getElementById('inspTitle').textContent = `שכבה ${step.layerNumber}: ${step.layerName}`;
+            document.getElementById('inspPhase').textContent = step.direction === 'ENCAPSULATE' ? '↓ שליחה — עטיפה (Encapsulation)' : '↑ קבלה — פתיחה (Decapsulation)';
+            document.getElementById('inspProto').textContent = step.protocol || '-';
+            document.getElementById('inspPdu').textContent = `PDU: ${step.pdu || '-'}`;
+            document.getElementById('inspSize').textContent = `${step.byteCount ?? 0} bytes / ${step.bitCount ?? 0} bits`;
+
+            const explain = document.getElementById('inspExplain');
+            explain.style.borderRightColor = color;
+            explain.textContent = step.explanation || '';
+
+            // Header breakdown rows
+            const tbody = document.getElementById('inspHeaderRows');
+            tbody.replaceChildren();
+            const fields = step.headerFields || [];
+            if (fields.length === 0) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 3;
+                td.textContent = step.headerAddedOrRemoved || 'ללא שדות מפורקים';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+            } else {
+                fields.forEach(f => {
+                    const tr = document.createElement('tr');
+                    const tdName = document.createElement('td');
+                    tdName.style.fontWeight = '700';
+                    tdName.textContent = f.name;
+
+                    const tdVal = document.createElement('td');
+                    tdVal.textContent = f.value;
+
+                    const tdHex = document.createElement('td');
+                    tdHex.className = 'mono-cell';
+                    tdHex.textContent = f.hex;
+
+                    tr.appendChild(tdName);
+                    tr.appendChild(tdVal);
+                    tr.appendChild(tdHex);
+                    tbody.appendChild(tr);
+                });
+            }
+
+            // Protocols & hardware tags
+            const protosEl = document.getElementById('inspProtocols');
+            protosEl.replaceChildren();
+            (step.relatedProtocols || []).forEach(p => {
+                const chip = document.createElement('span');
+                chip.className = 'chip proto';
+                chip.textContent = p;
+                protosEl.appendChild(chip);
+            });
+
+            const hwEl = document.getElementById('inspHardware');
+            hwEl.replaceChildren();
+            (step.hardwareDevices || []).forEach(h => {
+                const chip = document.createElement('span');
+                chip.className = 'chip';
+                chip.textContent = h;
+                hwEl.appendChild(chip);
+            });
+
+            renderOutputFormat();
+
+            // Update waveform when user clicks a layer with binary data
+            const bits = extractBitString(step.outputBinary || '');
+            if (bits.length > 0 && step.layerNumber === 1) {
+                wfBits = bits;
+                wfOffset = 0;
+                wfWindow = Math.min(32, Math.max(8, wfBits.length));
+                renderWaveform();
+            }
+        }
+
+        function renderOutputFormat() {
+            const viewer = document.getElementById('inspOutputViewer');
+            if (!flatSteps[activeStepIndex]) {
+                viewer.textContent = '';
+                return;
+            }
+            const step = flatSteps[activeStepIndex];
+            if (activeFormat === 'hex') {
+                viewer.textContent = step.outputHex || step.dataSnapshot || '';
+            } else if (activeFormat === 'binary') {
+                viewer.textContent = step.outputBinary || step.dataSnapshot || '';
+            } else {
+                viewer.textContent = step.outputHuman || step.dataSnapshot || '';
+            }
+        }
+
+        function extractBitString(raw) {
+            return String(raw || '').replace(/[^01]/g, '').slice(0, 256);
+        }
+
+        function renderWaveform() {
+            const svg = document.getElementById('waveformSvg');
+            while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+            const ns = 'http://www.w3.org/2000/svg';
+            const width = 800;
+            const height = 170;
+            const padLeft = 48;
+            const padRight = 16;
+            const padTop = 26;
+            const padBottom = 34;
+            const plotW = width - padLeft - padRight;
+            const yHigh = padTop + 14;
+            const yLow = height - padBottom - 10;
+
+            const medium = (currentSim && currentSim.medium) ? currentSim.medium : 'Ethernet';
+            document.getElementById('waveformMediumText').textContent = `תווך: ${medium}`;
+
+            if (!wfBits || wfBits.length === 0) {
+                const txt = document.createElementNS(ns, 'text');
+                txt.setAttribute('x', String(width / 2));
+                txt.setAttribute('y', String(height / 2));
+                txt.setAttribute('fill', '#94a3b8');
+                txt.setAttribute('text-anchor', 'middle');
+                txt.setAttribute('font-size', '14');
+                txt.textContent = 'אין נתונים בינאריים לתצוגה.';
+                svg.appendChild(txt);
+                return;
+            }
+
+            const end = Math.min(wfBits.length, wfOffset + wfWindow);
+            const slice = wfBits.slice(wfOffset, end);
+            const stepW = plotW / Math.max(1, slice.length);
+
+            document.getElementById('waveformRangeText').textContent = `מציג ביטים ${wfOffset}–${end - 1} מתוך ${wfBits.length} ביטים`;
+
+            // Horizontal reference lines (1 and 0)
+            [
+                { y: yHigh, label: '1 (High)' },
+                { y: yLow, label: '0 (Low)' }
+            ].forEach(ref => {
+                const line = document.createElementNS(ns, 'line');
+                line.setAttribute('x1', String(padLeft));
+                line.setAttribute('x2', String(width - padRight));
+                line.setAttribute('y1', String(ref.y));
+                line.setAttribute('y2', String(ref.y));
+                line.setAttribute('stroke', '#334155');
+                line.setAttribute('stroke-dasharray', '4 4');
+                line.setAttribute('stroke-width', '1');
+                svg.appendChild(line);
+
+                const lbl = document.createElementNS(ns, 'text');
+                lbl.setAttribute('x', String(padLeft - 6));
+                lbl.setAttribute('y', String(ref.y + 4));
+                lbl.setAttribute('fill', '#94a3b8');
+                lbl.setAttribute('font-size', '10');
+                lbl.setAttribute('text-anchor', 'end');
+                lbl.setAttribute('font-family', 'JetBrains Mono, monospace');
+                lbl.textContent = ref.label.split(' ')[0];
+                svg.appendChild(lbl);
+            });
+
+            // Vertical grid & bit labels
+            let pathD = '';
+            for (let i = 0; i < slice.length; i++) {
+                const bit = slice[i];
+                const x1 = padLeft + i * stepW;
+                const x2 = x1 + stepW;
+                const y = bit === '1' ? yHigh : yLow;
+
+                if (i === 0) {
+                    pathD += `M ${x1} ${y} L ${x2} ${y}`;
+                } else {
+                    const prevY = slice[i - 1] === '1' ? yHigh : yLow;
+                    if (prevY !== y) pathD += ` L ${x1} ${y}`;
+                    pathD += ` L ${x2} ${y}`;
+                }
+
+                // Grid tick
+                const tick = document.createElementNS(ns, 'line');
+                tick.setAttribute('x1', String(x1));
+                tick.setAttribute('x2', String(x1));
+                tick.setAttribute('y1', String(padTop));
+                tick.setAttribute('y2', String(height - padBottom));
+                tick.setAttribute('stroke', i % 8 === 0 ? '#475569' : '#1e293b');
+                tick.setAttribute('stroke-width', i % 8 === 0 ? '1.2' : '0.8');
+                svg.appendChild(tick);
+
+                // Show bit label if readable spacing
+                if (stepW >= 14) {
+                    const bLbl = document.createElementNS(ns, 'text');
+                    bLbl.setAttribute('x', String(x1 + stepW / 2));
+                    bLbl.setAttribute('y', String(height - 12));
+                    bLbl.setAttribute('fill', bit === '1' ? '#38bdf8' : '#94a3b8');
+                    bLbl.setAttribute('font-size', '11');
+                    bLbl.setAttribute('font-weight', '700');
+                    bLbl.setAttribute('text-anchor', 'middle');
+                    bLbl.setAttribute('font-family', 'JetBrains Mono, monospace');
+                    bLbl.textContent = bit;
+                    svg.appendChild(bLbl);
+                }
+            }
+
+            // Signal stroke color by medium
+            const signalColor = medium === 'Fiber' ? '#facc15'
+                : medium === 'Wi-Fi' ? '#38bdf8'
+                : medium === 'Radio' ? '#c084fc'
+                : medium === 'Coaxial' ? '#fb923c'
+                : '#22d3ee';
+
+            const wave = document.createElementNS(ns, 'path');
+            wave.setAttribute('d', pathD);
+            wave.setAttribute('fill', 'none');
+            wave.setAttribute('stroke', signalColor);
+            wave.setAttribute('stroke-width', '3');
+            wave.setAttribute('stroke-linejoin', 'miter');
+            svg.appendChild(wave);
         }
 
         async function loadHistory() {

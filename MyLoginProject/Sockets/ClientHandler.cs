@@ -266,7 +266,17 @@ public sealed class ClientHandler : IDisposable
 
         try
         {
-            OsiSimulationResult result = _osiProcessor.RunSimulation(payload);
+            bool useHandshake = !msg.Fields.TryGetValue("useHandshake", out var hsVal)
+                || !bool.TryParse(hsVal, out var parsedHs)
+                || parsedHs;
+            var options = new OsiSimulationOptions(
+                Protocol: msg.Fields.GetValueOrDefault("protocol", "HTTPS"),
+                Medium: msg.Fields.GetValueOrDefault("medium", "Ethernet"),
+                UseHandshake: useHandshake,
+                SourceIp: msg.Fields.GetValueOrDefault("sourceIp", "192.168.1.10"),
+                DestinationIp: msg.Fields.GetValueOrDefault("destinationIp", "93.184.216.34")
+            );
+            OsiSimulationResult result = _osiProcessor.RunSimulation(payload, options);
             int simId = _simulations.Save(userId, "TCP_SOCKET", result);
 
             SendSafe(SocketMessage.Create(SocketMessageTypes.LayerResult, new Dictionary<string, string>

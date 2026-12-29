@@ -54,7 +54,15 @@ public static class ClientEndpoints
             try
             {
                 string? sid = httpContext.User.FindFirstValue("SessionId");
-                OsiSimulationResult result = osiProcessor.RunSimulation(req.Data, sid?[..Math.Min(8, sid.Length)]);
+                var options = new OsiSimulationOptions(
+                    Protocol: req.Protocol ?? "HTTPS",
+                    Medium: req.Medium ?? "Ethernet",
+                    UseHandshake: req.UseHandshake,
+                    SourceIp: req.SourceIp ?? "192.168.1.10",
+                    DestinationIp: req.DestinationIp ?? "93.184.216.34",
+                    SessionId: sid?[..Math.Min(8, sid.Length)]
+                );
+                OsiSimulationResult result = osiProcessor.RunSimulation(req.Data, options);
                 int simId = await simulations.SaveAsync(userId, "WEB_DASHBOARD", result);
 
                 return Results.Ok(new
